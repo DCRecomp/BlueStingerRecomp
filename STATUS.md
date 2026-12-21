@@ -3529,6 +3529,23 @@ somente leitura está em `docs/N8-7-DIAGNOSTICO.md`. A regressão parou nas refe
     N8.0 16/16 (179 exceções) e N8.7 16/16 com o exe `2d393379…`;
   - N7 permanece em 95% (falta o quadro de fog pareado e o encerramento formal). Próximo: N8.8.
 
+### Menu de pausa lento (issue #3, 2026-12-21)
+
+Causa: o menu da Remastered é desenhado na CPU, na resolução da saída, e cada pixel de cada camada convertia a cor de ponto flutuante para inteiro (quatro `lround`). Esse desenho se repete a cada passo do aparecimento e a cada troca de seleção. `Canvas::span` converte a cor uma vez por trecho de linha; só bordas e cantos continuam pixel a pixel.
+
+*Cause: the Remastered menu is drawn on the CPU at output resolution, and every pixel of every layer converted its colour from floating point to integer (four `lround` calls). The drawing repeats at each fade-in step and each selection change. `Canvas::span` converts the colour once per row run; only edges and corners remain per pixel.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-21 | Custo por desenho, antes → depois (pausa / configurações): 1080p 90,9 → 6,4 / 123,3 → 7,2 ms; 1440p 164,4 → 11,2 / 226,3 → 11,1 ms; 4K 361,0 → 25,0 / 480,7 → 23,7 ms / Cost per redraw, before → after (pause / settings) | `bs_remaster_tests` com `BS_MEDIR_MENU=1`, MSVC, Ryzen 7 9700X com outras tarefas em execução / with other jobs running |
+| 2026-12-21 | No jogo, em 2560x1440: a interface caiu de 68,7 para 6,3 ms por quadro ao abrir o menu, e de 13,2 para 0,2 ms no segundo seguinte / In game at 2560x1440: interface time fell from 68.7 to 6.3 ms per frame while opening, and from 13.2 to 0.2 ms in the following second | linhas `[pausa]` com `BS_APP_TRACE=1`, mesmo save e mesmo trajeto; MSVC. Zig, só depois: 5,6 e 0,3 ms / `[pausa]` lines, same save and route; MSVC. Zig, after only: 5.6 and 0.3 ms |
+| 2026-12-21 | Os pixels não mudam / Pixels are unchanged | teste `remaster_canvas_trechos_iguais_ao_pixel_a_pixel`: 6000 formas sorteadas iguais à fórmula anterior / 6000 random shapes equal to the previous formula |
+| 2026-12-21 | Suíte completa, MSVC Release: 24 testes passam e 6 são pulados por falta dos dados do disco / Full suite: 24 tests pass and 6 are skipped because the disc data is absent | `ctest`; `n2_build_incremental` exige o terminal do Visual Studio (falha fora dele, sem `rc.exe`) / needs the Visual Studio terminal (fails outside it, without `rc.exe`) |
+
+Não verificado: o PC de quem relatou e o custo anterior com o Zig. A revisão do Codex não foi feita (limite de uso atingido em 2026-12-21).
+
+*Not verified: the reporter's PC and the previous cost with Zig. The Codex review was not done (usage limit reached on 2026-12-21).*
+
 ### RecompLauncher (2026-11-22)
 
 Pedido do mantenedor: suporte ao RecompLauncher pelo guia do SDK e o selo no README (`docs/RECOMPLAUNCHER.md`).
