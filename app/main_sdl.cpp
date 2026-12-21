@@ -30,6 +30,7 @@
 #include "lentidao.h"
 #include "settings_menu.h"
 #include "cursor_policy.h"
+#include "travamento.h"
 #include "core/path_case.h"
 #include "localization/mod_packages.h"
 #include "localization/subtitle_service.h"
@@ -1686,6 +1687,7 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     // N7c: legendas das falas por cima do gameplay, na resolucao da janela (camada propria; o quadro nao e tocado)
     bs::SubtitleOverlay subs;
     bs::GameFrame frame;
+    bs::StallDetector stall;
     uint64_t      seq  = 0;
     bool          quit = false, fullscreen = false;
     uint64_t      lastTitle = SDL_GetTicks();
@@ -1803,6 +1805,18 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
         // criar a textura falha de vez; as demais so se persistirem (~2 s seguidos)
         bool ok = true;
         host.latestFrame(frame, seq);
+        switch (stall.update(host.vblanks(), host.paused(), SDL_GetTicks() / 1000.0)) {
+        case bs::StallDetector::Event::Stalled:
+            std::fprintf(stderr, "[travado] o jogo nao avanca ha %.0f s, no VBlank %llu; %s\n", bs::StallDetector::kSeconds,
+                         static_cast<unsigned long long>(host.vblanks()), host.whereabouts().c_str());
+            bs::platform::log_watched_thread();
+            std::fprintf(stderr, "[travado] depois das amostras: %s\n", host.whereabouts().c_str());
+            break;
+        case bs::StallDetector::Event::Recovered:
+            std::fprintf(stderr, "[travado] o jogo voltou a andar, no VBlank %llu\n", static_cast<unsigned long long>(host.vblanks()));
+            break;
+        case bs::StallDetector::Event::None: break;
+        }
         if (g_recorder && g_recorder->pendingCheckpoint)  // F5: com o quadro desta iteracao
             g_recorder->pendingCheckpoint = false, g_recorder->checkpoint(g_spectator.step.load(), frame);
         // N7c: o quadro na area 4:3 da saida e as camadas nativas (legendas, menu) por cima, pela apresentacao atual
@@ -1918,6 +1932,7 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             gfxError = std::string("falha ao apresentar o quadro: ") + SDL_GetError();
             break;
         }
+        bs::platform::set_failure_vblank(frame.vblank);
         if (!host.running()) quit = true;  // o jogo parou (erro): mostra a mensagem abaixo
         ++shownTotal, presentTotalMs += presentMs;
         logSlow(host, slow, shownTotal, presentTotalMs, frame, ow, oh, pres.p->name(), menu.applied());
@@ -2305,7 +2320,10 @@ bs::GameOptions gameOptions(const Args& a) {
     opt.camera            = bs::native::edition::clamp_to(opt.camera, editionProfile());
     opt.realtime          = a.headless == 0;
     opt.vblankLimit       = a.headless;
-    if (editionProfile().native_menus) opt.onSessionStart = remasterSession;  // N9.2
+    opt.onSessionStart = [] {
+        bs::platform::watch_this_thread();  // o registro de travamento da janela
+        if (editionProfile().native_menus) remasterSession();  // N9.2
+    };
     return opt;
 }
 

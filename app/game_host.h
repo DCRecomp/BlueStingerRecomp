@@ -179,6 +179,9 @@ public:
 
     bool        running() const { return running_.load(); }
     uint64_t    vblanks() const { return vblanks_.load(); }
+    // Diagnostico de travamento: a rotina do jogo e os pontos de controle ja executados. Entre duas leituras, pontos que andam
+    // sao um laco do jogo; parados, a thread espera algo de fora (GPU, som, arquivo) ou roda codigo nativo
+    std::string whereabouts() const;
     std::string error() const;  // vazio se terminou por pedido ou limite
 
     // Copia o quadro mais recente se for novo (`seq` = ultimo numero visto, atualizado).
@@ -241,6 +244,8 @@ private:
     std::unique_ptr<native::saves::ISaveStore>     saves_;  // provedor nativo de saves (N4)
     GameFrame                                      movie_;  // ultimo quadro do filme nativo (N5)
     uint8_t*                                       ram_ = nullptr;  // RAM do guest (diagnostico)
+    mutable std::mutex                             ctxMutex_;       // so a vida do contexto (o jogo escreve nele sem trava)
+    const volatile Sh4Context*                     ctx_ = nullptr;  // whereabouts()
     // N6 fase E: legendas das falas (mods), sem desenho (o apresentador e do N7): o servico decide o texto ativo
     struct Dialogue;
     struct DialogueDelete {

@@ -3541,6 +3541,28 @@ Pedido do mantenedor: suporte ao RecompLauncher pelo guia do SDK e o selo no REA
 
 Não verificado: a aba *Developer* do launcher e um pacote do `make_builder.ps1` com o manifesto (próximo release).
 
+### Registro de travamentos e quedas (2026-12-21)
+
+Um jogador relatou que o jogo parou no mercado depois da luta contra o mutante de camisa amarela. O registro mostra que o processo não caiu: o menu de pausa abriu e fechou três vezes no mesmo VBlank, com a janela viva e sem mensagem de erro. **A causa não foi encontrada nem reproduzida.** O log de então não dizia onde a thread do jogo estava; agora diz.
+
+*A player reported that the game stopped in the market after the fight against the yellow-shirt mutant. The log shows that the process did not crash: the pause menu opened and closed three times on the same VBlank, with the window alive and no error message. **The cause was neither found nor reproduced.** The log at the time did not say where the game thread was; now it does.*
+
+- **Travamento / Freeze:** 5 s sem VBlank novo, fora da pausa, gravam `[travado]` com a rotina do jogo, os pontos de controle e três amostras da pilha da thread do jogo (`app/travamento.h`). Só observa. / *5 s without a new VBlank, outside the pause, write `[travado]` with the game routine, the control points and three stack samples of the game thread. It only observes.*
+- **Queda / Crash:** exceção não tratada, estouro de pilha e `abort()` gravam o código, o endereço, o último VBlank e a pilha como `módulo+deslocamento`, sem caminhos. Só no Windows. / *Unhandled exceptions, stack overflow and `abort()` write the code, address, last VBlank and the stack as `module+offset`, without paths. Windows only.*
+- **Log anterior / Previous log:** `bluestinger-anterior.log` guarda a execução anterior. / *keeps the previous run.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-21 | O jogo preso de propósito por 8 s no VBlank 600 é registrado, e a volta também / The game deliberately held for 8 s at VBlank 600 is recorded, and so is its recovery | janela, Vulkan, MSVC e Zig, com `BS_TRAVAR_VBLANK=600` (só no build de validação; ligado temporariamente para este teste) / window, Vulkan, MSVC and Zig (validation build only; enabled temporarily for this test) |
+| 2026-12-21 | Quando registrar: não na pausa, na suspensão do PC nem antes do primeiro VBlank; no máximo 3 por execução / When to record: not while paused, after a PC suspend or before the first VBlank; at most 3 per run | `falha_travado_regras` |
+| 2026-12-21 | Leitura inválida, salto nulo, estouro de pilha, exceção C++ e falha dentro de uma fibra / Invalid read, null jump, stack overflow, C++ exception and failure inside a fiber | `falha_*` no `ctest` (MSVC) e o mesmo programa compilado com o Zig / and the same program built with Zig |
+| 2026-12-21 | Suíte completa, MSVC Release: 32 testes passam e 6 são pulados por falta dos dados do disco / Full suite: 32 tests pass and 6 are skipped because the disc data is absent | `ctest -j 6` no terminal do Visual Studio / in the Visual Studio terminal |
+| 2026-12-21 | Tentativa de reproduzir: três rotas (combate, exploração e heliporto), 14 000 VBlanks cada, sem travar / Attempt to reproduce: three routes (combat, exploration and heliport), 14,000 VBlanks each, no freeze | headless, Vulkan, `--tempo experimental`, 1440p, RTX 5080. **Nenhuma chega ao mercado** / **None reaches the market** |
+
+Não verificado: o mercado, o PC de quem relatou e o Linux (lá só o log anterior muda). A revisão do Codex não foi feita (limite de uso).
+
+*Not verified: the market, the reporter's PC and Linux (only the previous log changes there). The Codex review was not done (usage limit).*
+
 ### Roadmap N0–N10 (decisão do mantenedor, 2026-10-22)
 
 **Redução do escopo da 1.0 e nova numeração (mantenedor, 2026-11-22):** N9.4 e N9.9–N9.11 saem do N9 e viram N10.0–N10.3, depois da 1.0; os mods (antigo N10) viram N11. O N9 fica N9.0 edições, N9.1 instalador, N9.2 interface, N9.3 widescreen e HUD (antigo N9.5, com os filmes widescreen), N9.4 luz e sombras (antigo N9.6), N9.5 água (antigo N9.7), N9.6 texturas e AA (antigo N9.8) e N9.7 estabilização (antigo N9.12). A 1.0 é N0–N9 mais o gate de campanha. Equivalência completa em `docs/N9-PLANO.md` seção 17; os registros abaixo desta data usam os números antigos.

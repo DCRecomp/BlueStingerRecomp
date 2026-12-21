@@ -25,9 +25,17 @@ uint32_t              process_id();
 std::optional<std::wstring> env(const wchar_t* name);
 std::FILE*                  open_for_write(const std::filesystem::path& p);
 
-// stdout e stderr vao para `log`, a nao ser que quem abriu o jogo ja os tenha redirecionado.
+// stdout e stderr vao para `log`, a nao ser que quem abriu o jogo ja os tenha redirecionado. O log da execucao anterior vira
+// `<nome>-anterior.log`: reabrir o jogo depois de uma falha nao apaga o registro dela.
 void redirect_output(const std::filesystem::path& log);
-// Falhas do runtime do C que encerram o processo sem mensagem passam pelo log.
+// Falhas que encerram o processo sem mensagem passam pelo log: parametro invalido do CRT, abort() e, no Windows, excecao nao
+// tratada em qualquer thread (codigo, modulo+deslocamento e pilha).
 void log_runtime_failures();
+// O ultimo VBlank apresentado, para o registro de uma falha.
+void set_failure_vblank(uint64_t vblank);
+// Travamento (app/travamento.h): a thread do jogo se registra no comeco; outra thread grava no log onde ela esta, em tres
+// amostras (o mesmo lugar nas tres: uma espera; lugares diferentes: um laco). Sem efeito fora do Windows.
+void watch_this_thread();
+void log_watched_thread();
 
 } // namespace bs::platform

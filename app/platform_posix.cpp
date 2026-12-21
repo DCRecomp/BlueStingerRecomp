@@ -98,6 +98,8 @@ void redirect_output(const fs::path& log) {
     // Terminal, arquivo ou pipe: quem abriu o jogo quer ver a saida. So /dev/null (atalho da area de trabalho) vai para o log
     struct stat err {};
     if (fstat(STDERR_FILENO, &err) == 0 && (!S_ISCHR(err.st_mode) || isatty(STDERR_FILENO))) return;
+    std::error_code ec;
+    fs::rename(log, log.parent_path() / (log.stem().string() + "-anterior.log"), ec);
     if (FILE* t = std::fopen(log.c_str(), "w")) std::fclose(t);
     const bool errOk = std::freopen(log.c_str(), "a", stderr) != nullptr;
     const bool outOk = std::freopen(log.c_str(), "a", stdout) != nullptr;
@@ -106,5 +108,8 @@ void redirect_output(const fs::path& log) {
 }
 
 void log_runtime_failures() {}
+void set_failure_vblank(uint64_t) {}
+void watch_this_thread() {}
+void log_watched_thread() {}
 
 } // namespace bs::platform

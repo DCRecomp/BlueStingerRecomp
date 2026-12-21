@@ -745,6 +745,14 @@ void GameHost::vblank() {
             rateVblank_            = n;
         }
     }
+#if BS_VALIDACAO
+    // so validacao: BS_TRAVAR_VBLANK=<n> prende a thread do jogo por 8 s nesse VBlank (o registro de travamento da janela)
+    static const uint64_t freezeAt = [] {
+        const char* v = std::getenv("BS_TRAVAR_VBLANK");
+        return v && *v ? std::strtoull(v, nullptr, 10) : 0ull;
+    }();
+    if (freezeAt && n == freezeAt) std::this_thread::sleep_for(std::chrono::seconds(8));
+#endif
     pvr_video_frame(scratch_.argb, scratch_.width, scratch_.height);
     // N5: durante um filme nativo o quadro exibido e o dele (o PVR nao desenha o filme)
     const bool movie = transitional::video::playing() && movie_.width;
@@ -820,6 +828,15 @@ void GameHost::vblank() {
     workStart_ = std::chrono::steady_clock::now();  // o proximo campo comeca aqui
 }
 
+std::string GameHost::whereabouts() const {
+    std::lock_guard<std::mutex> lock(ctxMutex_);
+    if (!ctx_) return "o jogo ja terminou";
+    char b[160];
+    std::snprintf(b, sizeof b, "rotina %08X, PC %08X, thread %d, %llu pontos de controle", ctx_->cur_fn, ctx_->pc,
+                  sh4_current_thread(), static_cast<unsigned long long>(ctx_->polls));
+    return b;
+}
+
 GameStats GameHost::stats() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return stats_;
@@ -842,6 +859,10 @@ void GameHost::threadMain() {
     }
     Sh4Context c{};
     c.ram = watched ? watched : ram.data();
+    {
+        std::lock_guard<std::mutex> lock(ctxMutex_);
+        ctx_ = &c;
+    }
     ram_  = c.ram;  // so diagnostico (BS_RAM_DUMP, BS_RAM_WATCH)
     RamWatchGuard ramWatchGuard;
     try {
@@ -1254,6 +1275,10 @@ void GameHost::threadMain() {
                      static_cast<unsigned long long>(s.bytes), static_cast<unsigned long long>(s.notFound));
         transitional::gdfs::uninstall(transitional::boundary_registry());
         files_.reset();
+    }
+    {
+        std::lock_guard<std::mutex> lock(ctxMutex_);
+        ctx_ = nullptr;
     }
     ram_ = nullptr;
     transitional::cri::free_watched_ram(watched);

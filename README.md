@@ -123,6 +123,7 @@ each one. If your problem is not listed, please open an issue.*
 | [#4](https://github.com/DCRecomp/BlueStingerRecomp/issues/4) | Versão PAL em 480p perde a sincronia e trava na primeira cena da Janine no QG / PAL version at 480p loses sync and freezes in the first Janine scene at HQ | ❌ ainda não testado / not tested yet | — |
 | [#7](https://github.com/DCRecomp/BlueStingerRecomp/issues/7) | Jogo muito lento, com som falhando, também no software (RX 580) / Game extremely slow, with broken audio, also in software (RX 580) | ❌ não reproduzido; o próximo log mostrará o que limita o ritmo / not reproduced; the next log will show what limits the speed | — |
 | RecompLauncher | "Jogar" abria o desinstalador e a instalação fácil não aparecia / "Play" opened the uninstaller and easy setup was missing | ✅ | v0.9.7-6 |
+| RecompLauncher | O jogo parava de avançar no mercado, depois da luta contra o mutante de camisa amarela / The game stopped advancing in the market, after the yellow-shirt mutant fight | ❌ não reproduzido; o próximo log mostrará onde o jogo parou / not reproduced; the next log will show where the game stopped | — |
 | testes internos / internal tests | Falhas intermitentes no áudio em tempo real / Intermittent real-time audio dropouts | ❌ | — |
 
 ## Versões suportadas / Supported versions
