@@ -729,6 +729,10 @@ void GameHost::vblank() {
         workSumMs_ += work;
         stats_.vblanks   = n;
         stats_.workAvgMs = workSumMs_ / double(n);
+        stats_.workSumMs = workSumMs_;
+        const auto& rs     = transitional::render_capture::stats();  // desta thread, como os renders
+        stats_.gpuSumMs    = rs.vk_gpu_ms_total;
+        stats_.gpuRenders  = rs.vk_frames;
         stats_.workMaxMs = std::max(stats_.workMaxMs, work);
         if (work > kFieldMs) ++stats_.overBudget;
         // Diagnostico: BS_FIELD_LOG=1 lista os campos acima do orcamento

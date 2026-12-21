@@ -53,6 +53,8 @@ struct GameStats {
     double   workAvgMs = 0, workMaxMs = 0;  // media e maximo desde o inicio
     uint64_t overBudget = 0;                // campos cujo trabalho passou do orcamento
     double   fieldsPerSecond = 0;           // VBlanks por segundo de relogio (ultimo segundo)
+    double   workSumMs = 0, gpuSumMs = 0;   // totais: trabalho dos campos; GPU dos renders do Vulkan (0 no software)
+    uint64_t gpuRenders = 0;                // renders do Vulkan
 };
 
 // Provedor dos arquivos do jogo (N1, docs/N1-PLANO.md): nativo (padrao) = API gdFs sobre a

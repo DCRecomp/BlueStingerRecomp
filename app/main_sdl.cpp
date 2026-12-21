@@ -26,6 +26,8 @@
 #include "subtitle_overlay.h"
 #include "menu_overlay.h"
 #include "window_present.h"
+#include "cpu/time_hooks.h"  // kFieldRateNum/Den
+#include "lentidao.h"
 #include "settings_menu.h"
 #include "cursor_policy.h"
 #include "core/path_case.h"
@@ -912,6 +914,7 @@ public:
     // As preferencias que ja valem na partida (no inicio e a cada mudanca do menu); `start` = so aplica, sem gravar.
     // N9.5 fase 1: o quadro largo ativo (0 = 4:3): a janela desenha a imagem larga e poe as camadas no 4:3 central
     uint32_t wide_width() const { return wide_; }
+    const bs::native::settings::GraphicsSettings& applied() const { return applied_.graphics; }
     void     set_wide_frame(bool allowed) { wideAllowed_ = allowed; }
     void     set_aspect_override() { aspectOverride_ = true; }
     void     set_ssao_override() { ssaoOverride_ = true; }  // N9.6 fase 1: --ssao nao vai para o graficos.toml
@@ -1653,6 +1656,31 @@ private:
     }
 };
 
+// Uma linha `[lento]` por trecho abaixo do ritmo: o trabalho por campo ja inclui a espera pela GPU, entao a diferenca entre os
+// dois diz se o limite e o processador ou a placa de video. As opcoes em uso vao junto (o log so tinha as mudancas).
+void logSlow(const bs::GameHost& host, bs::SlowDetector& slow, uint64_t shown, double presentMs, const bs::GameFrame& frame,
+             int ow, int oh, const char* presenter, const bs::native::settings::GraphicsSettings& g) {
+    const bs::GameStats s       = host.stats();
+    const double        nominal = double(bs::kFieldRateNum) / double(bs::kFieldRateDen);
+    const auto r = slow.update({s.vblanks, s.overBudget, s.gpuRenders, shown, s.workSumMs, s.gpuSumMs, presentMs}, host.paused(),
+                               nominal, SDL_GetTicksNS() / 1e9);
+    if (!r.found) return;
+    std::fprintf(stderr, "[lento] %.1f de %.1f campos/s em %.0f s, ate o VBlank %llu: trabalho %.1f ms por campo (%llu de %llu acima do "
+                         "limite), GPU %.1f ms por render (%llu renders), apresentacao %.1f ms por quadro (%.0f por segundo)\n",
+                 r.rate, nominal, r.seconds, (unsigned long long)s.vblanks, r.d.workMs / double(r.d.vblank),
+                 (unsigned long long)r.d.overBudget, (unsigned long long)r.d.vblank,
+                 r.d.renders ? r.d.gpuMs / double(r.d.renders) : 0.0, (unsigned long long)r.d.renders,
+                 r.d.shown ? r.d.presentMs / double(r.d.shown) : 0.0, double(r.d.shown) / r.seconds);
+    std::fprintf(stderr, "[lento] em uso: %s, janela %dx%d (%s), imagem %ux%u, vsync %d; processador: %d threads\n",
+                 g.vulkan ? "Vulkan" : "software", ow, oh, presenter, frame.hiresSeq ? frame.hiresWidth : frame.width,
+                 frame.hiresSeq ? frame.hiresHeight : frame.height, g.vsync, SDL_GetNumLogicalCPUCores());
+    if (!g.vulkan) return;  // o software desenha como o original: as opcoes abaixo nao valem
+    std::fprintf(stderr, "[lento] opcoes: 16:9 %d, filtro %d, antialiasing %d, oclusao "
+                         "%d (qualidade %d), sombras %d, luz %d, agua %d, texturas HD %d, bloom %d, CRT %d, shader %d\n",
+                 int(g.aspect), int(g.filter), int(g.antialiasing), g.ssao,
+                 int(g.ssao_quality), int(g.shadows), g.lighting, int(g.water), g.hd_textures, g.bloom, g.crt, !g.shader.empty());
+}
+
 int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Window* window, PresenterRef& pres,
               SDL_Renderer*& renderer, InGameMenu& menu, BugReport& bugs) {
     // N7c: legendas das falas por cima do gameplay, na resolucao da janela (camada propria; o quadro nao e tocado)
@@ -1664,6 +1692,9 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     uint64_t      presentations = 0, renderUpdates = 0, lastRender = 0;
     double        pauseUiMs = 0, pausePresentMs = 0;
     uint64_t      pauseSamples = 0;
+    bs::SlowDetector slow;       // app/lentidao.h
+    uint64_t      shownTotal = 0;
+    double        presentTotalMs = 0;
     int           captures  = 0;
     int           gfxFailures = 0;
     uint64_t      lastWinShot = 0;  // BS_JANELA_CAPTURA
@@ -1824,13 +1855,14 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
         // o framebuffer do jogo nunca passa de 640 (640x476 e 640x240 tambem contam como "largos" para o is_wide_slot)
         const bool      wideCpu = !frame.hiresSeq && frame.width > 640 && bs::native::render::is_wide_slot(frame.width, frame.height);
         const SDL_FRect cpuArea = wideCpu ? bs::frame_area(ow, oh, frame.width, frame.height) : area;
-        const uint64_t presentStart = timingPause ? SDL_GetTicksNS() : 0;
+        const uint64_t presentStart = SDL_GetTicksNS();
         const bool presented = pres.p->present(frame, seq, wideImage ? wideArea : area, cpuArea, layers, shot || winShot ? &image : nullptr);
+        const double presentMs = (SDL_GetTicksNS() - presentStart) / 1000000.0;
         if (presented && pres.p->frame_shown()) ++presentations;
         if (frame.renderCount >= lastRender) renderUpdates += frame.renderCount - lastRender;
         lastRender = frame.renderCount;
         if (timingPause) {
-            pausePresentMs += (SDL_GetTicksNS() - presentStart) / 1000000.0;
+            pausePresentMs += presentMs;
             ++pauseSamples;
         }
         ok &= presented;
@@ -1887,6 +1919,8 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             break;
         }
         if (!host.running()) quit = true;  // o jogo parou (erro): mostra a mensagem abaixo
+        ++shownTotal, presentTotalMs += presentMs;
+        logSlow(host, slow, shownTotal, presentTotalMs, frame, ow, oh, pres.p->name(), menu.applied());
         if (SDL_GetTicks() - lastTitle >= 1000) {  // ritmo do jogo no titulo da janela
             const uint64_t now = SDL_GetTicks();
             const double seconds = (now - lastTitle) / 1000.0;
