@@ -3,6 +3,8 @@ add_executable(bs_unit_tests
   unit/test_skeleton.cpp
   unit/test_call_chain.cpp
   unit/test_hud_scope.cpp
+  unit/test_lentidao.cpp
+  unit/test_relatorio.cpp
   unit/test_disc.cpp
   unit/test_disc_formats.cpp
   unit/test_disc_chd.cpp
@@ -276,6 +278,26 @@ add_test(NAME n0_fechamento
          COMMAND ${CMAKE_COMMAND} -DHWSCAN=$<TARGET_FILE:bs-hwscan> -DROOT=${PROJECT_SOURCE_DIR}
                  -DOUT=${CMAKE_CURRENT_BINARY_DIR}/n0_hwscan -P ${CMAKE_CURRENT_SOURCE_DIR}/n0/run_fechamento.cmake)
 set_tests_properties(n0_fechamento PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+
+# Registro de falhas do executavel: cada modo derruba um processo e o log tem de dizer onde (codigo, VBlank e pilha)
+if(WIN32)
+  add_executable(bs_falhas_test unit/test_falhas.cpp ${PROJECT_SOURCE_DIR}/app/platform_win.cpp)
+  target_compile_features(bs_falhas_test PRIVATE cxx_std_20)
+  target_link_libraries(bs_falhas_test PRIVATE shell32 ole32)
+  foreach(caso "leitura|0xC0000005 nao tratada.*leitura do endereco 0x10" "salto|0xC0000005 nao tratada.*execucao do endereco 0x0"
+               "pilha|0xC00000FD nao tratada" "excecao|(teste de falha|0xE06D7363|0x20474343)" "fibra|0xC0000005 nao tratada")
+    string(REGEX REPLACE "^([a-z]+)\\|.*$" "\\1" modo "${caso}")
+    string(REGEX REPLACE "^[a-z]+\\|" "" esperado "${caso}")
+    add_test(NAME falha_${modo} COMMAND bs_falhas_test ${modo})
+    set_tests_properties(falha_${modo} PROPERTIES TIMEOUT 60
+      PASS_REGULAR_EXPRESSION "ERRO FATAL.*${esperado}.*VBlank apresentado 1234.*em bs_falhas_test.exe\\+0x")
+  endforeach()
+  add_test(NAME falha_travado COMMAND bs_falhas_test travado)
+  set_tests_properties(falha_travado PROPERTIES TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "amostra 1.*em bs_falhas_test.exe\\+0x.*amostra 2.*amostra 3.*em bs_falhas_test.exe\\+0x")
+  add_test(NAME falha_travado_regras COMMAND bs_falhas_test regras)
+  add_test(NAME falha_log_anterior COMMAND bs_falhas_test rotacao ${CMAKE_CURRENT_BINARY_DIR}/falha_log)
+endif()
 
 # N2 (D6): dependencias de cabecalho registradas e build incremental que recompila (MSVC + Ninja).
 if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")

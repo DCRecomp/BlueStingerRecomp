@@ -122,7 +122,10 @@ each one. If your problem is not listed, please open an issue.*
 | [#3](https://github.com/DCRecomp/BlueStingerRecomp/issues/3) | O menu de pausa (Esc) da Remastered ficava a cerca de 1 FPS / The Remastered pause menu (Esc) ran at about 1 FPS | ✅ corrigido; falta a confirmação de quem relatou / fixed; waiting for the reporter's confirmation | próxima / next |
 | [#4](https://github.com/DCRecomp/BlueStingerRecomp/issues/4), [#5](https://github.com/DCRecomp/BlueStingerRecomp/issues/5) | O Director's Cut não era suportado / The Director's Cut was not supported | ✅ | v0.9.7-4 |
 | [#4](https://github.com/DCRecomp/BlueStingerRecomp/issues/4) | Versão PAL em 480p perde a sincronia e trava na primeira cena da Janine no QG / PAL version at 480p loses sync and freezes in the first Janine scene at HQ | ❌ ainda não testado / not tested yet | — |
+| [#7](https://github.com/DCRecomp/BlueStingerRecomp/issues/7) | Jogo muito lento, com som falhando, também no software (RX 580) / Game extremely slow, with broken audio, also in software (RX 580) | ❌ não reproduzido; na próxima versão, o relatório do F5 mostrará o que limita o ritmo / not reproduced; in the next version, the F5 report will show what limits the speed | — |
 | RecompLauncher | "Jogar" abria o desinstalador e a instalação fácil não aparecia / "Play" opened the uninstaller and easy setup was missing | ✅ | v0.9.7-6 |
+| RecompLauncher | O jogo parava de avançar no mercado, depois da luta contra o mutante de camisa amarela / The game stopped advancing in the market, after the yellow-shirt mutant fight | ❌ não reproduzido; na próxima versão, o jogo gravará sozinho um relatório ao congelar / not reproduced; in the next version, the game will save a report on its own when it freezes | — |
+| RecompLauncher | Objetos surgem de repente no Hello Market / Objects pop in at Hello Market | ❌ não reproduzido; na próxima versão, o relatório do F5 trará imagens, câmera e objetos desenhados / not reproduced; in the next version, the F5 report will include images, camera and drawn objects | — |
 | testes internos / internal tests | Falhas intermitentes no áudio em tempo real / Intermittent real-time audio dropouts | ❌ | — |
 
 ## Versões suportadas / Supported versions
@@ -162,6 +165,31 @@ Pela linha de comando, o Builder faz o mesmo:
 bs-builder --disc <seu_disco.cdi> --out <pasta> --kit . --sdl3 build/msvc-release/_deps/sdl3-src
 bs-builder ... --compilador-portatil
 ```
+
+### Relatar um problema (F5) / Reporting a problem (F5)
+
+Nas versões depois da v0.9.7-13, o relatório do F5 junta tudo o que precisamos para investigar:
+
+1. Aperte **F5** um pouco antes do problema. Se ele acabou de acontecer, aperte logo em seguida: os últimos segundos já
+   estão guardados.
+2. Quando o problema aparecer, aperte **F5** de novo, descreva o que houve e confirme.
+3. Compacte a pasta `bug-…` indicada pelo jogo em um .zip e anexe na [issue](https://github.com/DCRecomp/BlueStingerRecomp/issues).
+
+A pasta fica em `bugs`, junto dos dados do jogo. Se o jogo congelar, espere cerca de 20 segundos antes de fechar: ele grava
+sozinho uma pasta `travamento-…` no mesmo lugar. Nada é enviado pela internet. O relatório tem imagens do jogo, comandos,
+desempenho, câmera, configurações e o log, sem o nome de usuário do computador.
+
+*In versions after v0.9.7-13, the F5 report gathers everything we need to investigate:*
+
+1. *Press **F5** shortly before the problem. If it has just happened, press it right after: the last seconds are already
+   kept.*
+2. *When the problem shows up, press **F5** again, describe what happened and confirm.*
+3. *Zip the `bug-…` folder shown by the game and attach it to the
+   [issue](https://github.com/DCRecomp/BlueStingerRecomp/issues).*
+
+*The folder is in `bugs`, next to the game's data. If the game freezes, wait about 20 seconds before closing it: it saves a
+`travamento-…` folder in the same place on its own. Nothing is sent over the internet. The report has game images, inputs,
+performance, camera, settings and the log, without the computer's user name.*
 
 ## Para desenvolvedores / For developers
 

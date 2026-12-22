@@ -28,7 +28,7 @@ std::wstring fold(const fs::path& p) { return plat::fold_name(path_wide_generic(
 // Arquivos da instalacao que nao estao na lista do pacote: o instalacao.toml (o instalador o escreve, N9.0) e o log do jogo
 // (bluestinger.log, ao lado do executavel quando a pasta aceita escrita: app/main_sdl.cpp, userDir). Nao sao do jogador:
 // ficam fora dos dados pessoais e saem na desinstalacao.
-const wchar_t* const kDaInstalacao[] = {native::install::kConfigFile, L"bluestinger.log"};
+const wchar_t* const kDaInstalacao[] = {native::install::kConfigFile, L"bluestinger.log", L"bluestinger-anterior.log"};
 bool da_instalacao(const fs::path& rel) {
     for (const wchar_t* f : kDaInstalacao)
         if (fold(rel) == plat::fold_name(f)) return true;

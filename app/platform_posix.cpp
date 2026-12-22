@@ -92,19 +92,34 @@ std::optional<std::wstring> env(const wchar_t* name) {
     return from_utf8(v);
 }
 
+std::string system_description() {
+    std::string s = "Linux";
+    std::ifstream kernel("/proc/sys/kernel/osrelease"), cpu("/proc/cpuinfo");
+    if (std::string l; std::getline(kernel, l)) s += " " + l;
+    for (std::string l; std::getline(cpu, l);)
+        if (l.rfind("model name", 0) == 0 && l.find(": ") != std::string::npos) return s + ", " + l.substr(l.find(": ") + 2);
+    return s;
+}
+
 std::FILE* open_for_write(const fs::path& p) { return std::fopen(p.c_str(), "w"); }
 
-void redirect_output(const fs::path& log) {
+bool redirect_output(const fs::path& log) {
     // Terminal, arquivo ou pipe: quem abriu o jogo quer ver a saida. So /dev/null (atalho da area de trabalho) vai para o log
     struct stat err {};
-    if (fstat(STDERR_FILENO, &err) == 0 && (!S_ISCHR(err.st_mode) || isatty(STDERR_FILENO))) return;
+    if (fstat(STDERR_FILENO, &err) == 0 && (!S_ISCHR(err.st_mode) || isatty(STDERR_FILENO))) return false;
+    std::error_code ec;
+    fs::rename(log, log.parent_path() / (log.stem().string() + "-anterior.log"), ec);
     if (FILE* t = std::fopen(log.c_str(), "w")) std::fclose(t);
     const bool errOk = std::freopen(log.c_str(), "a", stderr) != nullptr;
     const bool outOk = std::freopen(log.c_str(), "a", stdout) != nullptr;
     if (errOk) std::setvbuf(stderr, nullptr, _IONBF, 0);
     if (outOk) std::setvbuf(stdout, nullptr, _IONBF, 0);
+    return errOk;
 }
 
 void log_runtime_failures() {}
+void set_failure_vblank(uint64_t) {}
+void watch_this_thread(Watched) {}
+void log_watched_thread(Watched) {}
 
 } // namespace bs::platform

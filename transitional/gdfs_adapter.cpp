@@ -43,6 +43,7 @@ struct State {
     std::string       dir;        // diretorio corrente (nome logico, "" = raiz)
     Stats             stats;
     uint64_t          roomLoads = 0;  // room_loads()
+    std::string       lastRoom;       // last_room()
     // Pedido assincrono pendente (um por vez, como o drive do legado): publicado como ocupado
     // em gdFsReqRd32 e concluido na proxima execucao do servidor gdFs (revisao Codex 2026-10-15).
     uint32_t pendingToken = 0, pendingNsct = 0, pendingBuf = 0;
@@ -114,7 +115,7 @@ int32_t doRead(Sh4Context* c, Gdfs& g, uint32_t nsct, uint32_t buf) {
         for (uint64_t k = 0; k < r.value(); k += kSector)
             file_log_chunk("nativo", g.logical, off + k, reinterpret_cast<const uint8_t*>(tmp.data()) + k,
                            size_t(std::min<uint64_t>(kSector, r.value() - k)));
-    if (g.room && off == 0 && r.value() > 0) ++s.roomLoads;  // o jogo comecou a carregar uma sala (com dados lidos)
+    if (g.room && off == 0 && r.value() > 0) ++s.roomLoads, s.lastRoom = g.logical;  // o jogo comecou a carregar uma sala (com dados lidos)
     g.pos += int32_t(nsct);
     g.trans  = nsct * kSector;
     g.status = kComplete;
@@ -441,5 +442,6 @@ void check_sizes(const nf::DataFileSystem& fs) {
 
 Stats stats() { return st().stats; }
 uint64_t room_loads() { return st().roomLoads; }
+const std::string& last_room() { return st().lastRoom; }
 
 } // namespace bs::transitional::gdfs

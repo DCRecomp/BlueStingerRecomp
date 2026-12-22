@@ -53,6 +53,8 @@ struct GameStats {
     double   workAvgMs = 0, workMaxMs = 0;  // media e maximo desde o inicio
     uint64_t overBudget = 0;                // campos cujo trabalho passou do orcamento
     double   fieldsPerSecond = 0;           // VBlanks por segundo de relogio (ultimo segundo)
+    double   workSumMs = 0, gpuSumMs = 0;   // totais: trabalho dos campos; GPU dos renders do Vulkan (0 no software)
+    uint64_t gpuRenders = 0;                // renders do Vulkan
 };
 
 // Provedor dos arquivos do jogo (N1, docs/N1-PLANO.md): nativo (padrao) = API gdFs sobre a
@@ -177,6 +179,9 @@ public:
 
     bool        running() const { return running_.load(); }
     uint64_t    vblanks() const { return vblanks_.load(); }
+    // Diagnostico de travamento: a rotina do jogo e os pontos de controle ja executados. Entre duas leituras, pontos que andam
+    // sao um laco do jogo; parados, a thread espera algo de fora (GPU, som, arquivo) ou roda codigo nativo
+    std::string whereabouts() const;
     std::string error() const;  // vazio se terminou por pedido ou limite
 
     // Copia o quadro mais recente se for novo (`seq` = ultimo numero visto, atualizado).
@@ -239,6 +244,8 @@ private:
     std::unique_ptr<native::saves::ISaveStore>     saves_;  // provedor nativo de saves (N4)
     GameFrame                                      movie_;  // ultimo quadro do filme nativo (N5)
     uint8_t*                                       ram_ = nullptr;  // RAM do guest (diagnostico)
+    mutable std::mutex                             ctxMutex_;       // so a vida do contexto (o jogo escreve nele sem trava)
+    const volatile Sh4Context*                     ctx_ = nullptr;  // whereabouts()
     // N6 fase E: legendas das falas (mods), sem desenho (o apresentador e do N7): o servico decide o texto ativo
     struct Dialogue;
     struct DialogueDelete {

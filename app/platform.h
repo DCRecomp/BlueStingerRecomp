@@ -21,13 +21,25 @@ std::filesystem::path exe_dir();
 std::filesystem::path user_data_dir();    // arquivos do usuario quando a pasta do executavel nao aceita escrita
 std::filesystem::path default_saves_dir();  // vazio: a pasta padrao nao existe nesta maquina
 uint32_t              process_id();
+std::string           system_description();  // sistema e processador, para o relatorio do F5
 
 std::optional<std::wstring> env(const wchar_t* name);
 std::FILE*                  open_for_write(const std::filesystem::path& p);
 
-// stdout e stderr vao para `log`, a nao ser que quem abriu o jogo ja os tenha redirecionado.
-void redirect_output(const std::filesystem::path& log);
-// Falhas do runtime do C que encerram o processo sem mensagem passam pelo log.
+// stdout e stderr vao para `log`, a nao ser que quem abriu o jogo ja os tenha redirecionado. O log da execucao anterior vira
+// `<nome>-anterior.log`: reabrir o jogo depois de uma falha nao apaga o registro dela.
+// Verdadeiro se `log` passou a receber a saida.
+bool redirect_output(const std::filesystem::path& log);
+// Falhas que encerram o processo sem mensagem passam pelo log: parametro invalido do CRT, abort() e, no Windows, excecao nao
+// tratada em qualquer thread (codigo, modulo+deslocamento e pilha).
 void log_runtime_failures();
+// O ultimo VBlank apresentado, para o registro de uma falha.
+void set_failure_vblank(uint64_t vblank);
+// Travamento (app/travamento.h): a thread do jogo se registra no comeco; outra thread grava no log onde ela esta, em tres
+// amostras (o mesmo lugar nas tres: uma espera; lugares diferentes: um laco). Sem efeito fora do Windows.
+// A da janela se registra a parte: ela tambem pode ficar presa (apresentacao, driver de video).
+enum class Watched : uint8_t { Game, Window };
+void watch_this_thread(Watched who = Watched::Game);
+void log_watched_thread(Watched who = Watched::Game);
 
 } // namespace bs::platform

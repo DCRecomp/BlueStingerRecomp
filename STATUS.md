@@ -3558,6 +3558,28 @@ Pedido do mantenedor: suporte ao RecompLauncher pelo guia do SDK e o selo no REA
 
 Não verificado: a aba *Developer* do launcher e um pacote do `make_builder.ps1` com o manifesto (próximo release).
 
+### Registro de travamentos e quedas (2026-12-21)
+
+Um jogador relatou que o jogo parou no mercado depois da luta contra o mutante de camisa amarela. O registro mostra que o processo não caiu: o menu de pausa abriu e fechou três vezes no mesmo VBlank, com a janela viva e sem mensagem de erro. **A causa não foi encontrada nem reproduzida.** O log de então não dizia onde a thread do jogo estava; agora diz.
+
+*A player reported that the game stopped in the market after the fight against the yellow-shirt mutant. The log shows that the process did not crash: the pause menu opened and closed three times on the same VBlank, with the window alive and no error message. **The cause was neither found nor reproduced.** The log at the time did not say where the game thread was; now it does.*
+
+- **Travamento / Freeze:** 5 s sem VBlank novo, fora da pausa, gravam `[travado]` com a rotina do jogo, os pontos de controle e três amostras da pilha da thread do jogo (`app/travamento.h`). Só observa. / *5 s without a new VBlank, outside the pause, write `[travado]` with the game routine, the control points and three stack samples of the game thread. It only observes.*
+- **Queda / Crash:** exceção não tratada, estouro de pilha e `abort()` gravam o código, o endereço, o último VBlank e a pilha como `módulo+deslocamento`, sem caminhos. Só no Windows. / *Unhandled exceptions, stack overflow and `abort()` write the code, address, last VBlank and the stack as `module+offset`, without paths. Windows only.*
+- **Log anterior / Previous log:** `bluestinger-anterior.log` guarda a execução anterior. / *keeps the previous run.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-21 | O jogo preso de propósito por 8 s no VBlank 600 é registrado, e a volta também / The game deliberately held for 8 s at VBlank 600 is recorded, and so is its recovery | janela, Vulkan, MSVC e Zig, com `BS_TRAVAR_VBLANK=600` (só no build de validação; ligado temporariamente para este teste) / window, Vulkan, MSVC and Zig (validation build only; enabled temporarily for this test) |
+| 2026-12-21 | Quando registrar: não na pausa, na suspensão do PC nem antes do primeiro VBlank; no máximo 3 por execução / When to record: not while paused, after a PC suspend or before the first VBlank; at most 3 per run | `falha_travado_regras` |
+| 2026-12-21 | Leitura inválida, salto nulo, estouro de pilha, exceção C++ e falha dentro de uma fibra / Invalid read, null jump, stack overflow, C++ exception and failure inside a fiber | `falha_*` no `ctest` (MSVC) e o mesmo programa compilado com o Zig / and the same program built with Zig |
+| 2026-12-21 | Suíte completa, MSVC Release: 32 testes passam e 6 são pulados por falta dos dados do disco / Full suite: 32 tests pass and 6 are skipped because the disc data is absent | `ctest -j 6` no terminal do Visual Studio / in the Visual Studio terminal |
+| 2026-12-21 | Tentativa de reproduzir: três rotas (combate, exploração e heliporto), 14 000 VBlanks cada, sem travar / Attempt to reproduce: three routes (combat, exploration and heliport), 14,000 VBlanks each, no freeze | headless, Vulkan, `--tempo experimental`, 1440p, RTX 5080. **Nenhuma chega ao mercado** / **None reaches the market** |
+
+Não verificado: o mercado, o PC de quem relatou e o Linux (lá só o log anterior muda). A revisão do Codex não foi feita (limite de uso).
+
+*Not verified: the market, the reporter's PC and Linux (only the previous log changes there). The Codex review was not done (usage limit).*
+
 ### Roadmap N0–N10 (decisão do mantenedor, 2026-10-22)
 
 **Redução do escopo da 1.0 e nova numeração (mantenedor, 2026-11-22):** N9.4 e N9.9–N9.11 saem do N9 e viram N10.0–N10.3, depois da 1.0; os mods (antigo N10) viram N11. O N9 fica N9.0 edições, N9.1 instalador, N9.2 interface, N9.3 widescreen e HUD (antigo N9.5, com os filmes widescreen), N9.4 luz e sombras (antigo N9.6), N9.5 água (antigo N9.7), N9.6 texturas e AA (antigo N9.8) e N9.7 estabilização (antigo N9.12). A 1.0 é N0–N9 mais o gate de campanha. Equivalência completa em `docs/N9-PLANO.md` seção 17; os registros abaixo desta data usam os números antigos.
@@ -7082,6 +7104,24 @@ Depois das correções: todos os testes passam, análise idêntica (3 883 funç�
 - Campanha completa (D-N8-4): obrigatória, não aprovada, no gate pós-N9.
 - `tools/dev/regressao.ps1`: limite de 3 h do `n6_h` menor que a duração real (6,1 h); corrigir antes de uma futura integral.
 - clang-cl não está instalado nesta máquina. Por enquanto só o MSVC é testado.
+
+### Registro de lentidão, issue #7 (2026-12-21)
+
+A issue #7 relata travadinhas constantes, som falhando e FPS muito baixo, também no renderizador em software (Ryzen 5 5500, RX 580). **A causa não foi encontrada nem reproduzida**, e a issue não traz log. O log também não ajudaria: durante o jogo, ele não dizia o ritmo nem quem gastava o tempo. Agora, cada trecho de 10 s abaixo de 95% do ritmo do console grava linhas `[lento]` (`app/lentidao.h`), fora da pausa e com a janela visível: campos por segundo, trabalho por campo, GPU por render, apresentação e as opções em uso. Uma vez por minuto, no máximo 10 por execução. Nenhuma opção muda sozinha.
+
+*Issue #7 reports constant stutter, broken audio and very low FPS, also with the software renderer (Ryzen 5 5500, RX 580). **The cause was neither found nor reproduced**, and the issue has no log. The log would not have helped either: during play it did not record the speed or what used the time. Now each 10 s stretch below 95% of the console's speed writes `[lento]` lines, outside the pause and with the window visible: fields per second, work per field, GPU per render, presentation and the options in use. Once per minute, at most 10 per run. No option changes by itself.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-21 | Quando registrar: não no ritmo normal, na pausa, com a janela parada nem com o jogo travado / When to record: not at normal speed, while paused, with the window stopped or with the game frozen | `bs_unit_tests` (`lentidao_*`) |
+| 2026-12-21 | Jogo lento por causa do processador: software preso a 1 núcleo, 45,2 campos/s, registrado / Slowed by the CPU: software renderer held to 1 core, 45.2 fields/s, recorded | janela, MSVC / window, MSVC |
+| 2026-12-21 | GPU integrada AMD com as opções padrão da Remastered: 53,2 campos/s e 9,7 ms de GPU por render, registrado / AMD integrated GPU with the Remastered defaults: 53.2 fields/s and 9.7 ms of GPU per render, recorded | janela, Zig / window, Zig |
+| 2026-12-21 | RTX 5080 com as mesmas opções: nenhuma linha / RTX 5080 with the same options: no lines | janela, MSVC / window, MSVC |
+| 2026-12-21 | Suíte completa, MSVC Release: 24 testes passam e 6 são pulados por falta dos dados do disco / Full suite: 24 tests pass and 6 are skipped because the disc data is absent | `ctest -j 6` no terminal do Visual Studio / in the Visual Studio terminal |
+
+Não verificado: uma RX 580, um Ryzen 5 5500, o Windows 10 e o Linux. A revisão do Codex não foi feita (limite de uso).
+
+*Not verified: an RX 580, a Ryzen 5 5500, Windows 10 and Linux. The Codex review was not done (usage limit).*
 
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
