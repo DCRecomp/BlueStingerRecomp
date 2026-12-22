@@ -7,12 +7,18 @@
 #include "remaster/entrada_titulo.h"
 #include "remaster/interface.h"
 #include "settings_menu.h"
+#include "text/text_engine.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
+#include <vector>
 
 namespace rm = bs::remaster;
 using bs::MenuAction;
@@ -258,4 +264,86 @@ BS_TEST(remaster_salvar_lista_nativa) {
     // as acoes novas tem nome no arquivo de eventos
     rm::Acao a;
     BS_CHECK(rm::acao_de_nome("salvar", a) && a == rm::Acao::Salvar && rm::acao_de_nome("cancelarsave", a) && a == rm::Acao::CancelarSave);
+}
+
+// Issue #3 (menu da pausa a 1 quadro por segundo): o preenchimento por trechos tem de dar a MESMA imagem do calculo pixel a
+// pixel (a referencia abaixo, a formula original), em caixas inteiras, fracionarias, fora da tela, pequenas e com raio grande.
+namespace {
+namespace tx = bs::native::text;
+
+float dist_ref(float px, float py, const tx::Box& r, float radius) {
+    const float cx = (r.l + r.r) * 0.5f, cy = (r.t + r.b) * 0.5f, hx = (r.r - r.l) * 0.5f, hy = (r.b - r.t) * 0.5f;
+    radius         = std::min({radius, hx, hy});
+    const float qx = std::fabs(px - cx) - (hx - radius), qy = std::fabs(py - cy) - (hy - radius);
+    const float ox = std::max(qx, 0.0f), oy = std::max(qy, 0.0f);
+    return std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - radius;
+}
+} // namespace
+
+BS_TEST(remaster_canvas_trechos_iguais_ao_pixel_a_pixel) {
+    constexpr int W = 97, H = 61;
+    std::mt19937  g(20261221);
+    auto          f = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(g); };
+    int           diferentes = 0;
+    for (int caso = 0; caso < 6000; ++caso) {
+        std::vector<uint32_t> novo(W * H), ref;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {  // fundo pre-multiplicado, com trechos iguais e pixels soltos
+                const uint32_t a = caso % 3 ? 200 : uint32_t(g() & 0xFF);
+                novo[size_t(y) * W + x] = a << 24 | (a / 2) << 16 | (a / 3) << 8 | a / 5;
+            }
+        ref = novo;
+        tx::Canvas  c(novo, W, H), r(ref, W, H);
+        tx::Box     b{f(-20, 80), f(-20, 50), 0, 0};
+        b.r = b.l + f(0.2f, 110), b.b = b.t + f(0.2f, 80);
+        if (caso % 2) b = {std::floor(b.l), std::floor(b.t), std::ceil(b.r), std::ceil(b.b)};
+        const float     raio = caso % 7 == 0 ? f(0.01f, 1.5f) : f(1, 40), traco = f(0.5f, 6);
+        const tx::Color cor{f(0, 1), f(0, 1), f(0, 1), caso % 5 ? f(0, 1) : 1.0f};
+        const int       tipo = caso % 3;
+        if (tipo == 0) c.fill_rect(b, cor);
+        else if (tipo == 1) c.fill_round_rect(b, raio, cor);
+        else c.stroke_round_rect(b, raio, traco, cor);
+        const float e  = tipo == 2 ? traco * 0.5f + 1.0f : 0.0f;
+        const int   x0 = std::max(0, int(std::floor(b.l - e))), x1 = std::min(W, int(std::ceil(b.r + e)));
+        const int   y0 = std::max(0, int(std::floor(b.t - e))), y1 = std::min(H, int(std::ceil(b.b + e)));
+        for (int y = y0; y < y1; ++y)
+            for (int x = x0; x < x1; ++x) {
+                float cob;
+                if (tipo == 0) cob = (std::min(b.b, float(y + 1)) - std::max(b.t, float(y))) * (std::min(b.r, float(x + 1)) - std::max(b.l, float(x)));
+                else {
+                    const float d = dist_ref(float(x) + 0.5f, float(y) + 0.5f, b, raio);
+                    cob           = std::clamp(0.5f - (tipo == 1 ? d : std::fabs(d) - traco * 0.5f), 0.0f, 1.0f);
+                }
+                r.blend(x, y, cob, cor);
+            }
+        if (novo != ref) ++diferentes;
+    }
+    BS_CHECK(diferentes == 0);
+}
+
+// Medida (so com BS_MEDIR_MENU=1; sem limite de tempo, que depende da maquina): o custo de refazer a pausa e as configuracoes
+BS_TEST(remaster_custo_do_desenho) {
+    if (!std::getenv("BS_MEDIR_MENU")) return;
+    rm::Interface ui;
+    ui.abrir_pausa(dois_perfis());
+    bs::MenuView cfg;
+    cfg.title = "Configurações", cfg.help = "Ajuda";
+    for (int i = 0; i < 14; ++i) cfg.items.push_back({"Opção " + std::to_string(i), "Valor", true});
+    for (const auto& [w, h] : {std::pair{1920u, 1080u}, std::pair{2560u, 1440u}, std::pair{3840u, 2160u}}) {
+        rm::Desenho d;
+        const auto  area = rm::area_4x3(w, h);
+        const auto  ms   = [&](auto&& fn) {
+            fn(0);  // as fontes e o cache de glifos
+            double menor = 1e9;
+            for (int i = 1; i <= 8; ++i) {
+                const auto t = std::chrono::steady_clock::now();
+                fn(i);
+                menor = std::min(menor, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+            }
+            return menor;
+        };
+        const double pausa = ms([&](int i) { d.camada(ui.vista(), w, h, area, 0.5f + float(i) / 64); });
+        const double conf  = ms([&](int i) { cfg.selected = i; d.camada_config(cfg, w, h, false, area, 1); });
+        std::printf("[medida] %ux%u: pausa (fade) %.2f ms, configuracoes %.2f ms por desenho\n", w, h, pausa, conf);
+    }
 }

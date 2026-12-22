@@ -119,6 +119,7 @@ each one. If your problem is not listed, please open an issue.*
 | [#3](https://github.com/DCRecomp/BlueStingerRecomp/issues/3) | Imagens GDI não eram aceitas / GDI images were not accepted | ✅ | v0.9.7-3 |
 | [#3](https://github.com/DCRecomp/BlueStingerRecomp/issues/3) | O instalador fechava após o seletor de arquivos, por causa de uma extensão do Explorer / The installer closed after the file picker, because of an Explorer extension | ✅ | v0.9.7-4 |
 | [#3](https://github.com/DCRecomp/BlueStingerRecomp/issues/3) | A instalação exigia o Visual Studio / Installing required Visual Studio | ✅ | v0.9.7-5 |
+| [#3](https://github.com/DCRecomp/BlueStingerRecomp/issues/3) | O menu de pausa (Esc) da Remastered ficava a cerca de 1 FPS / The Remastered pause menu (Esc) ran at about 1 FPS | ✅ corrigido; falta a confirmação de quem relatou / fixed; waiting for the reporter's confirmation | próxima / next |
 | [#4](https://github.com/DCRecomp/BlueStingerRecomp/issues/4), [#5](https://github.com/DCRecomp/BlueStingerRecomp/issues/5) | O Director's Cut não era suportado / The Director's Cut was not supported | ✅ | v0.9.7-4 |
 | [#4](https://github.com/DCRecomp/BlueStingerRecomp/issues/4) | Versão PAL em 480p perde a sincronia e trava na primeira cena da Janine no QG / PAL version at 480p loses sync and freezes in the first Janine scene at HQ | ❌ ainda não testado / not tested yet | — |
 | RecompLauncher | "Jogar" abria o desinstalador e a instalação fácil não aparecia / "Play" opened the uninstaller and easy setup was missing | ✅ | v0.9.7-6 |

@@ -108,46 +108,93 @@ float sdTriangle(float px, float py, float x0, float y0, float x1, float y1, flo
 
 void Canvas::clear(uint32_t v) { std::fill(px_.begin(), px_.begin() + ptrdiff_t(std::min(px_.size(), size_t(w_) * h_)), v); }
 
+// a cor pre-multiplicada em 8 bits, com a cobertura
+struct Source {
+    uint32_t a = 0, r = 0, g = 0, b = 0;
+};
+static Source source(float coverage, const Color& c) {
+    const float a = clamp01(coverage) * clamp01(c.a);
+    if (a <= 0) return {};
+    return {uint32_t(std::lround(a * 255.0f)), uint32_t(std::lround(clamp01(c.r) * a * 255.0f)),
+            uint32_t(std::lround(clamp01(c.g) * a * 255.0f)), uint32_t(std::lround(clamp01(c.b) * a * 255.0f))};
+}
+static inline uint32_t over(uint32_t d, const Source& s) {
+    const uint32_t k   = 255 - s.a;
+    auto           mix = [k](uint32_t v, uint32_t dv) { return std::min<uint32_t>(255, v + (dv * k + 127) / 255); };
+    return mix(s.a, d >> 24) << 24 | mix(s.r, (d >> 16) & 0xFF) << 16 | mix(s.g, (d >> 8) & 0xFF) << 8 | mix(s.b, d & 0xFF);
+}
+
 void Canvas::blend(int x, int y, float coverage, const Color& c) {
     if (x < 0 || y < 0 || uint32_t(x) >= w_ || uint32_t(y) >= h_) return;
-    const float a = clamp01(coverage) * clamp01(c.a);
-    if (a <= 0) return;
-    const uint32_t sa = uint32_t(std::lround(a * 255.0f));
-    const uint32_t sr = uint32_t(std::lround(clamp01(c.r) * a * 255.0f));
-    const uint32_t sg = uint32_t(std::lround(clamp01(c.g) * a * 255.0f));
-    const uint32_t sb = uint32_t(std::lround(clamp01(c.b) * a * 255.0f));
-    uint32_t&      d  = px_[size_t(y) * w_ + uint32_t(x)];
-    const uint32_t k  = 255 - sa;
-    auto mix = [k](uint32_t s, uint32_t dv) { return std::min<uint32_t>(255, s + (dv * k + 127) / 255); };
-    d = mix(sa, d >> 24) << 24 | mix(sr, (d >> 16) & 0xFF) << 16 | mix(sg, (d >> 8) & 0xFF) << 8 | mix(sb, d & 0xFF);
+    if (clamp01(coverage) * clamp01(c.a) <= 0) return;
+    uint32_t& d = px_[size_t(y) * w_ + uint32_t(x)];
+    d           = over(d, source(coverage, c));
+}
+
+// Um trecho de linha com a mesma cobertura: a cor e convertida uma vez so (issue #3: por pixel, os quatro lround sobre a tela
+// inteira custavam a maior parte do desenho do menu). O mesmo resultado de blend() pixel a pixel.
+void Canvas::span(int x0, int x1, int y, float coverage, const Color& c) {
+    x0 = std::max(x0, 0), x1 = std::min(x1, int(w_));
+    if (y < 0 || uint32_t(y) >= h_ || x0 >= x1 || clamp01(coverage) * clamp01(c.a) <= 0) return;
+    const Source s   = source(coverage, c);
+    uint32_t*    row = px_.data() + size_t(y) * w_;
+    uint32_t     from = row[x0], to = over(from, s);
+    for (int x = x0; x < x1; ++x) {  // quase sempre a cor de baixo se repete (fundo, cartao)
+        if (row[x] != from) from = row[x], to = over(from, s);
+        row[x] = to;
+    }
 }
 
 void Canvas::fill_rect(const Box& r, const Color& c) {
     const int x0 = std::max(0, int(std::floor(r.l))), x1 = std::min(int(w_), int(std::ceil(r.r)));
     const int y0 = std::max(0, int(std::floor(r.t))), y1 = std::min(int(h_), int(std::ceil(r.b)));
+    const int m0 = std::min(x0 + 1, x1), m1 = std::max(m0, x1 - 1);  // so a primeira e a ultima coluna podem ser parciais
     for (int y = y0; y < y1; ++y) {
-        const float cy = std::min(r.b, float(y + 1)) - std::max(r.t, float(y));
-        for (int x = x0; x < x1; ++x) blend(x, y, cy * (std::min(r.r, float(x + 1)) - std::max(r.l, float(x))), c);
+        const float cy     = std::min(r.b, float(y + 1)) - std::max(r.t, float(y));
+        auto        column = [&](int x) { blend(x, y, cy * (std::min(r.r, float(x + 1)) - std::max(r.l, float(x))), c); };
+        for (int x = x0; x < m0; ++x) column(x);
+        span(m0, m1, y, cy, c);
+        for (int x = m1; x < x1; ++x) column(x);
     }
+}
+
+// As colunas entre os cantos: ali a distancia ao retangulo arredondado so depende da linha (ou passa de `radius` para dentro).
+// Sobra um pixel de cada lado; vazio (m0 == m1) = tudo pixel a pixel.
+static void middle(const Box& r, float radius, int x0, int x1, int& m0, int& m1) {
+    radius = std::min({radius, (r.r - r.l) * 0.5f, (r.b - r.t) * 0.5f});
+    m0     = std::clamp(int(std::ceil(r.l + radius)) + 1, x0, x1);
+    m1     = std::clamp(int(std::floor(r.r - radius)) - 1, m0, x1);
 }
 
 void Canvas::fill_round_rect(const Box& r, float radius, const Color& c) {
     if (radius <= 0) return fill_rect(r, c);
     const int x0 = std::max(0, int(std::floor(r.l))), x1 = std::min(int(w_), int(std::ceil(r.r)));
     const int y0 = std::max(0, int(std::floor(r.t))), y1 = std::min(int(h_), int(std::ceil(r.b)));
-    for (int y = y0; y < y1; ++y)
-        for (int x = x0; x < x1; ++x) blend(x, y, clamp01(0.5f - sdRoundRect(float(x) + 0.5f, float(y) + 0.5f, r, radius)), c);
+    int       m0 = x1, m1 = x1;
+    if (std::min({radius, (r.r - r.l) * 0.5f, (r.b - r.t) * 0.5f}) >= 1.0f) middle(r, radius, x0, x1, m0, m1);
+    for (int y = y0; y < y1; ++y) {
+        auto coverage = [&](int x) { return clamp01(0.5f - sdRoundRect(float(x) + 0.5f, float(y) + 0.5f, r, radius)); };
+        for (int x = x0; x < m0; ++x) blend(x, y, coverage(x), c);
+        if (m0 < m1) span(m0, m1, y, coverage(m0), c);
+        for (int x = m1; x < x1; ++x) blend(x, y, coverage(x), c);
+    }
 }
 
 void Canvas::stroke_round_rect(const Box& r, float radius, float stroke, const Color& c) {
     const float e  = stroke * 0.5f + 1.0f;
     const int   x0 = std::max(0, int(std::floor(r.l - e))), x1 = std::min(int(w_), int(std::ceil(r.r + e)));
     const int   y0 = std::max(0, int(std::floor(r.t - e))), y1 = std::min(int(h_), int(std::ceil(r.b + e)));
-    for (int y = y0; y < y1; ++y)
-        for (int x = x0; x < x1; ++x) {
-            const float d = std::fabs(sdRoundRect(float(x) + 0.5f, float(y) + 0.5f, r, radius)) - stroke * 0.5f;
-            blend(x, y, clamp01(0.5f - d), c);
-        }
+    int         m0 = x1, m1 = x1;
+    // com o raio maior que o traco, o miolo (a mais de `radius` da borda) nao tem traco
+    if (std::min({radius, (r.r - r.l) * 0.5f, (r.b - r.t) * 0.5f}) >= e) middle(r, radius, x0, x1, m0, m1);
+    for (int y = y0; y < y1; ++y) {
+        auto coverage = [&](int x) {
+            return clamp01(0.5f - (std::fabs(sdRoundRect(float(x) + 0.5f, float(y) + 0.5f, r, radius)) - stroke * 0.5f));
+        };
+        for (int x = x0; x < m0; ++x) blend(x, y, coverage(x), c);
+        if (m0 < m1) span(m0, m1, y, coverage(m0), c);
+        for (int x = m1; x < x1; ++x) blend(x, y, coverage(x), c);
+    }
 }
 
 void Canvas::fill_triangle(float x0, float y0, float x1, float y1, float x2, float y2, const Color& c) {

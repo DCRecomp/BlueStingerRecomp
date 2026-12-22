@@ -54,6 +54,7 @@ public:
     void     stroke_round_rect(const Box& r, float radius, float stroke, const Color& c);  // traco centrado na borda
     void     fill_triangle(float x0, float y0, float x1, float y1, float x2, float y2, const Color& c);
     void     blend(int x, int y, float coverage, const Color& c);  // coverage 0..1
+    void     span(int x0, int x1, int y, float coverage, const Color& c);  // [x0, x1) da linha y com a mesma cobertura
 
 private:
     std::span<uint32_t> px_;
