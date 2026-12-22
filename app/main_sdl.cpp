@@ -52,6 +52,7 @@
 #include "platform/install_config.h"
 #include "video_mw_core.h"
 #include "platform/input.h"
+#include "platform/input_remap.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -67,6 +68,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -711,16 +713,14 @@ public:
           menu_(prefs, caps, std::move(languages), editionProfile()), applied_(prefs), persisted_(std::move(persisted)),
           renderOverride_(renderOverride), subtitleOverride_(subtitleOverride), cameraOverride_(cameraOverride),
           confirmed_(prefs.graphics) {
-        std::vector<bs::MenuItem> info;
-        for (const char* action : {"A", "B", "X", "Y", "START", "UP", "DOWN", "LEFT", "RIGHT", "LT", "RT"}) {
-            std::string keys, pads;
-            for (const auto& b : input.map().keyboard)
-                if (targetLabel(b.target) == action) keys += (keys.empty() ? "" : ", ") + b.control;
-            for (const auto& b : input.map().gamepad)
-                if (targetLabel(b.target) == action) pads += (pads.empty() ? "" : ", ") + b.control;
-            info.push_back({action, (keys.empty() ? "-" : keys) + "  /  " + (pads.empty() ? "-" : pads), true});
-        }
-        menu_.set_controls_info(std::move(info));
+        menu_.set_quit_available(true);
+        showControls();
+    }
+
+    // Issue 12: o que nao da para remapear nesta execucao (o arquivo tem erro, --map, XInput de reserva)
+    void set_remap_locks(bs::ControlsInfo::Lock keyboard, bs::ControlsInfo::Lock gamepad) {
+        keyboardLock_ = keyboard, gamepadLock_ = gamepad;
+        showControls();
     }
 
     bool open() const { return menu_.is_open() || (remaster_ && ui_.aberta()); }
@@ -733,12 +733,14 @@ public:
         ui_.set_versao(std::move(versao));
         ui_.set_ingles(menu_.english());
         menu_.set_return_label("Voltar", "Back");
+        menu_.set_quit_available(false);  // o menu da pausa e o inicial tem o "Sair"
     }
 
     // true = o evento foi do menu (nao vai ao jogo)
     bool event(const SDL_Event& e) {
         if (!enabled_) return false;
         if (remaster_) return remasterEvent(e);
+        if (menu_.is_open() && captureEvent(e)) return true;
         const double now = SDL_GetTicks() / 1000.0;
         const bool   down = e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         // abrir/fechar
@@ -820,8 +822,9 @@ public:
         if (remaster_ && enabled_) remasterUpdate(now);
         if (menu_.is_open()) {
             menu_.tick(now);
-            if (held_ >= 0 && now >= nextRepeat_) act(bs::MenuAction(held_), now), nextRepeat_ = now + 0.12;
+            if (held_ >= 0 && now >= nextRepeat_ && !capturing()) act(bs::MenuAction(held_), now), nextRepeat_ = now + 0.12;
         }
+        if (const auto q = menu_.take_request()) request(*q);
         resumeIfClosed();
         bs::Preferences next;
         if (menu_.take_changes(next)) apply(next, false);
@@ -863,7 +866,9 @@ public:
             out[1] = {&l, uint32_t(w), uint32_t(h), desenho_.versao()};
             static const char* capDir = std::getenv("BS_MENU_CAPTURA");
             const auto         v      = ui_.vista();
-            const std::string  k      = (menu_.is_open() ? menu_.view().title + std::to_string(menu_.view().selected)
+            const bs::MenuView c      = menu_.is_open() ? menu_.view() : bs::MenuView{};
+            const std::string  k      = (menu_.is_open() ? c.title + std::to_string(c.selected) + "|" + c.prompt +
+                                                               (c.selected >= 0 && c.selected < int(c.items.size()) ? c.items[size_t(c.selected)].value : "")
                                                          : v.titulo + std::to_string(int(v.tela)) + "|" + std::to_string(v.selecionado));
             if (capDir && *capDir && alfa >= 1.f && k != lastCapture_) lastCapture_ = k, capture = true;
         } else if (menu_.is_open()) {
@@ -1216,6 +1221,7 @@ private:
             const char* nome = SDL_GetGamepadNameForID(e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION ? e.gaxis.which : e.gbutton.which);
             if (!nome || std::strcmp(nome, "Controle virtual") != 0) return true;
         }
+        if (menu_.is_open() && captureEvent(e)) return true;
         switch (e.type) {
         case SDL_EVENT_KEY_DOWN:
             switch (e.key.key) {
@@ -1407,12 +1413,7 @@ private:
             fase_ = Fase::Reiniciando, desde_ = now;
             std::fprintf(stderr, "[remaster] menu principal: o jogo reiniciou\n");
             break;
-        case rm::Pedido::Sair: {
-            SDL_Event q{};
-            q.type = SDL_EVENT_QUIT;
-            SDL_PushEvent(&q);
-            break;
-        }
+        case rm::Pedido::Sair: quitGame(); break;
         default: break;
         }
     }
@@ -1427,15 +1428,124 @@ private:
     double                            nextRepeat_ = 0;
     float                             stick_[2] = {};
 
-    static std::string targetLabel(const ni::Target& t) {
-        switch (t.kind) {
-        case ni::Target::Kind::Button: return ni::button_name(ni::Button(t.button));
-        case ni::Target::Kind::AxisDirection:
-            if (t.axis == ni::Axis::TriggerL) return "LT";
-            if (t.axis == ni::Axis::TriggerR) return "RT";
-            return "ANALOGICO";
-        default: return "ANALOGICO";
+    // ---- Issue 12: remapear pelo menu (native/platform/input_remap.h) e sair do jogo ----
+    bs::ControlsInfo::Lock            keyboardLock_ = bs::ControlsInfo::Lock::None, gamepadLock_ = bs::ControlsInfo::Lock::None;
+    std::string                       padGuid_;  // o controle usado por ultimo no menu (vazio: o jogador 1)
+    std::map<std::pair<SDL_JoystickID, int>, bool> triggers_;  // gatilhos apertados (so a passagem da metade conta)
+
+    static void quitGame() {
+        SDL_Event q{};
+        q.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&q);
+    }
+    bool capturing() const { return menu_.capturing() != bs::SettingsMenu::Capture::None; }
+    std::string padGuid() const { return padGuid_.empty() ? input_.active_guid() : padGuid_; }
+
+    void showControls() {
+        bs::ControlsInfo  info;
+        const std::string guid = padGuid();
+        for (const char* a : ni::remap_actions(ni::Device::Keyboard))
+            info.keyboard.push_back({a, ni::controls_of(input_.map(), ni::Device::Keyboard, {}, a)});
+        for (const char* a : ni::remap_actions(ni::Device::Gamepad))
+            info.gamepad.push_back({a, ni::controls_of(input_.map(), ni::Device::Gamepad, guid, a)});
+        info.sticks       = bs::ControlsInfo::Sticks(ni::sticks_of(input_.map(), guid));
+        info.keyboardLock = keyboardLock_, info.gamepadLock = gamepadLock_;
+        menu_.set_controls_info(std::move(info));
+    }
+
+    // Antes da navegacao: acompanha o controle em uso e, com o menu esperando uma tecla ou um botao, fica com a entrada.
+    // true = o evento foi usado aqui. Soltar segue o caminho de sempre (nada fica preso no jogo).
+    bool captureEvent(const SDL_Event& e) {
+        using Capture = bs::SettingsMenu::Capture;
+        if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+            char guid[33] = {};
+            SDL_GUIDToString(SDL_GetGamepadGUIDForID(e.gbutton.which), guid, sizeof guid);
+            if (padGuid() != guid) padGuid_ = guid, showControls();
         }
+        bool pressed = false;  // um gatilho que passou da metade agora (segurado desde antes nao conta)
+        if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+            (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
+            bool& was = triggers_[{e.gaxis.which, int(e.gaxis.axis)}];
+            pressed   = !was && e.gaxis.value >= 16384;
+            was       = e.gaxis.value >= 16384;
+        }
+        const Capture want = menu_.capturing();
+        if (want == Capture::None) return false;
+        auto offer = [&](ni::Device d, const std::string& control) {  // o que nao pode ser ligado e ignorado: continua esperando
+            if (ni::can_bind(d, d == ni::Device::Keyboard ? "A" : "START", control)) menu_.capture(control), held_ = -1;
+        };
+        switch (e.type) {
+        case SDL_EVENT_KEY_DOWN:
+            if (e.key.repeat) return true;
+            if (e.key.key == SDLK_ESCAPE) menu_.cancel_capture();
+            else if (want == Capture::Keyboard) offer(ni::Device::Keyboard, keyName(e.key.key));
+            return true;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            if (e.gbutton.button == SDL_GAMEPAD_BUTTON_BACK || (want == Capture::Keyboard && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST))
+                menu_.cancel_capture();
+            else if (const char* n = SDL_GetGamepadStringForButton(SDL_GamepadButton(e.gbutton.button)); n && want == Capture::Gamepad)
+                offer(ni::Device::Gamepad, n);
+            return true;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (pressed && want == Capture::Gamepad) offer(ni::Device::Gamepad, SDL_GetGamepadStringForAxis(SDL_GamepadAxis(e.gaxis.axis)));
+            return false;  // o eixo e estado: o jogo (pausado) sempre o recebe; os analogicos nao navegam (input() ignora)
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            if (e.button.button == SDL_BUTTON_RIGHT) menu_.cancel_capture();
+            return true;
+        case SDL_EVENT_MOUSE_MOTION:
+        case SDL_EVENT_MOUSE_WHEEL: return true;
+        default: return false;
+        }
+    }
+
+    void request(const bs::MenuRequest& q) {
+        if (q.kind == bs::MenuRequest::Kind::Quit) {
+            std::fprintf(stderr, "[menu] sair do jogo\n");
+            quitGame();
+            return;
+        }
+        std::string err;
+        if (!remap(q, err)) {
+            std::fprintf(stderr, "[menu] controles nao alterados: %s\n", err.c_str());
+            menu_.notice("Não foi possível gravar os controles. Nada mudou. (Enter/A = continuar)",
+                         "The controls could not be saved. Nothing changed. (Enter/A = continue)");
+        }
+        showControls();
+    }
+
+    // Muda o controles.toml (lido de novo agora: o jogador pode te-lo editado) e, so depois de gravado, o mapa em uso.
+    bool remap(const bs::MenuRequest& q, std::string& err) {
+        const fs::path  path = dir_ / L"controles.toml";
+        std::error_code ec;
+        std::string     text;
+        if (!fs::exists(path, ec)) text = ni::ActionMap::default_text();
+        else try {
+            text = readFile(path);
+        } catch (const std::exception& x) {
+            err = x.what();
+            return false;
+        }
+        const auto now = ni::ActionMap::parse(text, &err);
+        if (!now) return false;
+        const std::string          guid = padGuid();
+        std::vector<ni::RemapEdit> edits;
+        switch (q.kind) {
+        case bs::MenuRequest::Kind::Bind:
+            edits = ni::remap_edits(now.value(), q.gamepad ? ni::Device::Gamepad : ni::Device::Keyboard, guid, q.action, q.control);
+            break;
+        case bs::MenuRequest::Kind::Sticks:
+            edits = ni::sticks_edits(now.value(), guid, q.swapped ? ni::Sticks::Swapped : ni::Sticks::Default);
+            break;
+        default: edits = ni::default_edits(now.value(), guid); break;
+        }
+        std::string   out;
+        ni::ActionMap map;
+        if (!ni::apply_edits(text, edits, out, map, &err)) return false;
+        if (!edits.empty() && !st::write_text_atomic(path, out, &err)) return false;
+        if (keyboardLock_ == bs::ControlsInfo::Lock::LegacyMap) map.keyboard = input_.map().keyboard;  // o teclado do --map continua
+        input_.set_map(std::move(map));
+        std::fprintf(stderr, "[menu] controles: %zu acoes gravadas\n", edits.size());
+        return true;
     }
 
     // posicao do mouse (coordenadas da janela) em pixels de saida
@@ -1876,7 +1986,7 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     bs::SubtitleOverlay subs;
     bs::GameFrame frame;
     uint64_t      seq  = 0;
-    bool          quit = false, fullscreen = false;
+    bool          quit = false;
     uint64_t      lastTitle = SDL_GetTicks();
     uint64_t      presentations = 0, renderUpdates = 0, lastRender = 0;
     double        pauseUiMs = 0, pausePresentMs = 0;
@@ -1898,7 +2008,6 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     // RecompLauncher (SDK, "Controllers and Big Picture mode"): Play no modo Big Picture (controle, sofa, Steam Deck)
     // abre em tela cheia; no modo desktop e sem o launcher, a janela de sempre. F11 continua alternando.
     if (const char* m = std::getenv("RECOMPLAUNCHER_MODE"); m && std::string(m) == "bigpicture") {
-        fullscreen = true;
         SDL_SetWindowFullscreen(window, true);
     }
     bs::platform::watch_this_thread(bs::platform::Watched::Window);
@@ -1952,8 +2061,8 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
                     break;
                 }
                 if (e.key.key == SDLK_F11 && e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-                    fullscreen = !fullscreen;
-                    SDL_SetWindowFullscreen(window, fullscreen);
+                    // pelo estado real da janela: o modo de tela do menu tambem o muda
+                    SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
                     break;
                 }
                 const std::string n = keyName(e.key.key);
@@ -2182,6 +2291,7 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
 // Mapa de acoes (N3-1): controles.toml na pasta do usuario, criado com o padrao na primeira
 // execucao; --map (formato antigo "ACAO = TECLA") substitui o teclado. Arquivo invalido: aviso e
 // mapa padrao (o jogo abre do mesmo jeito).
+bool g_controlsInvalid = false;  // o arquivo foi ignorado: o menu nao o edita
 ni::ActionMap loadActionMap(const Args& a, std::string& warning) {
     const fs::path path = userDir() / L"controles.toml";
     std::error_code ec;
@@ -2194,7 +2304,7 @@ ni::ActionMap loadActionMap(const Args& a, std::string& warning) {
     if (fs::exists(path, ec)) {
         auto parsed = ni::ActionMap::parse(readFile(path), &err);
         if (parsed) m = parsed.value();
-        else warning = "O arquivo de controles tem um erro e foi ignorado (valem os controles padrao):\n" +
+        else g_controlsInvalid = true, warning = "O arquivo de controles tem um erro e foi ignorado (valem os controles padrao):\n" +
                        utf8(path) + "\n" + err;
     }
     if (!a.map.empty() && !m.set_keyboard_legacy(readFile(a.map), &err))
@@ -3061,6 +3171,12 @@ int mainWindow(Args& a) {
         InGameMenu menu(host, *input, window, pres, prefsDir, prefs, persisted, renderOverride, subtitleOverride, cameraOverride, caps,
                         languages);
         if (g_spectator.on) menu.disable();
+        {
+            using Lock = bs::ControlsInfo::Lock;
+            const Lock file = g_controlsInvalid ? Lock::BadFile : Lock::None;
+            menu.set_remap_locks(file != Lock::None ? file : a.map.empty() ? Lock::None : Lock::LegacyMap,
+                                 file != Lock::None ? file : input->uses_xinput() ? Lock::XInput : Lock::None);
+        }
         // N9.2: a interface da Remastered, menos quando um roteiro ou uma gravacao conduz o titulo original
         if (editionProfile().native_menus && !g_spectator.on && !std::getenv("BS_GRAVAR_BASE")) menu.set_remaster(savesRoot(a), BS_VERSION);
         menu.set_shaders(std::move(postShaders));

@@ -36,6 +36,7 @@ add_executable(bs_unit_tests
   unit/test_n2.cpp
   unit/test_pad_contract.cpp
   unit/test_input_native.cpp
+  unit/test_input_remap.cpp  # issue 12: remapear pelo menu
   unit/test_camera.cpp   # N7c: camera livre
   unit/test_edition.cpp  # N9.0: perfil de edicao
   unit/test_camera_slots.cpp

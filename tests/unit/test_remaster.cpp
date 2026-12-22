@@ -189,6 +189,32 @@ BS_TEST(remaster_desenho_sem_cortes_em_resolucoes_e_idiomas) {
             cfg.input(MenuAction::Confirm, 0);
             paginas.push_back({"config-" + std::to_string(k), cfg.view()});
         }
+        {  // issue 12: as paginas de remapear, cheias, e a espera da tecla
+            bs::ControlsInfo ci;
+            for (const char* a : {"ANALOG_UP", "ANALOG_DOWN", "ANALOG_LEFT", "ANALOG_RIGHT", "A", "B", "X", "Y", "START", "LT", "RT", "UP",
+                                  "DOWN", "LEFT", "RIGHT"})
+                ci.keyboard.push_back({a, {"RIGHT", "BACKSPACE"}});
+            for (const char* a : {"A", "B", "X", "Y", "START", "LT", "RT", "UP", "DOWN", "LEFT", "RIGHT", "CAMERA_CENTRALIZAR"})
+                ci.gamepad.push_back({a, {"dpleft", "rightshoulder"}});
+            ci.sticks = bs::ControlsInfo::Sticks::Custom;
+            cfg.set_controls_info(ci);
+            cfg.open();
+            for (int j = 0; j < 3; ++j) cfg.input(MenuAction::Down, 0);
+            cfg.input(MenuAction::Confirm, 0);
+            for (const char* nome : {"config-teclado", "config-controle"}) {
+                cfg.input(MenuAction::Down, 0);
+                if (std::string(nome) == "config-controle") cfg.input(MenuAction::Down, 0);
+                cfg.input(MenuAction::Confirm, 0);
+                paginas.push_back({nome, cfg.view()});
+                cfg.input(MenuAction::Confirm, 0);
+                paginas.push_back({std::string(nome) + "-espera", cfg.view()});
+                BS_CHECK(!cfg.view().prompt.empty());
+                cfg.cancel_capture(), cfg.input(MenuAction::Back, 0);
+            }
+            ci.keyboardLock = bs::ControlsInfo::Lock::BadFile, ci.gamepadLock = bs::ControlsInfo::Lock::XInput;
+            cfg.set_controls_info(ci);
+            paginas.push_back({"config-controles-travados", cfg.view()});
+        }
         for (const auto& [w, h] : tamanhos) {
             for (const auto& [nome, v] : telas) {
                 const auto& px = d.camada(v, w, h, rm::area_4x3(w, h));
@@ -210,6 +236,23 @@ BS_TEST(remaster_desenho_sem_cortes_em_resolucoes_e_idiomas) {
     }
     std::fprintf(stderr, "  %zu imagens, %zu cortes\n", imagens, cortes);
     BS_CHECK(imagens > 100 && cortes == 0);
+}
+
+// Issue 12: a linha que abre outra pagina mostra o valor dela (a tecla de cada acao, o motivo de estar indisponivel)
+BS_TEST(remaster_desenho_valor_de_submenu) {
+    rm::Desenho d;
+    BS_CHECK(d.texto_ok());
+    for (const bool ativo : {true, false}) {
+        bs::MenuView v;
+        v.title = "T";
+        v.items.push_back({"A", "", ativo, true});
+        const auto vazio = d.camada_config(v, 1280, 720, false, rm::area_4x3(1280, 720));
+        v.items[0].value = "Enter";
+        const auto enter = d.camada_config(v, 1280, 720, false, rm::area_4x3(1280, 720));
+        v.items[0].value = "Backspace";
+        BS_CHECK(vazio != enter && enter != d.camada_config(v, 1280, 720, false, rm::area_4x3(1280, 720)));
+        BS_CHECK(d.cortes().empty());
+    }
 }
 
 BS_TEST(remaster_desenho_mouse) {

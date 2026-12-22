@@ -2,7 +2,8 @@
 // N7c (docs/N7-PLANO.md secoes 17 e 19): o MODELO do menu interno de configuracoes. Estado e navegacao, sem desenho
 // nem janela: quem desenha le view() (camada nativa, por cima do jogo, na resolucao de saida) e quem le a entrada
 // traduz controle Xbox, teclado e mouse em MenuAction. As preferencias sao as de native/platform (graficas, audio,
-// legendas); controles abre o mapeamento do N3 (o menu so pede isso de volta, nao o reimplementa).
+// legendas); o mapa dos controles continua sendo o do N3 (controles.toml): o menu mostra e PEDE a mudanca (take_request),
+// quem a faz e grava e native/platform/input_remap.
 //
 // Regras:
 //   - opcao que o renderizador ainda nao implementa (Capabilities/Features) aparece desativada ("em breve");
@@ -19,6 +20,7 @@
 #include "platform/user_settings.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,6 +53,30 @@ struct ShaderChoice {
     std::vector<Param> params;
 };
 
+// Issue 12: o mapa de controles em uso, para as paginas Teclado e Controle. As acoes e os controles tem os nomes do
+// controles.toml; o menu os mostra por extenso.
+struct ControlsInfo {
+    struct Row {
+        std::string              action;
+        std::vector<std::string> controls;
+    };
+    enum class Sticks : uint8_t { Default, Swapped, Custom };
+    // por que nao da para remapear nesta execucao (o arquivo tem erro, --map no teclado, controles pelo XInput)
+    enum class Lock : uint8_t { None, BadFile, LegacyMap, XInput };
+    std::vector<Row> keyboard, gamepad;
+    Sticks           sticks       = Sticks::Default;
+    Lock             keyboardLock = Lock::None, gamepadLock = Lock::None;
+};
+
+// O que o jogador pediu e nao e uma preferencia: quem tem o menu executa e devolve o resultado (set_controls_info, notice).
+struct MenuRequest {
+    enum class Kind : uint8_t { Bind, Sticks, DefaultControls, Quit };
+    Kind        kind    = Kind::Quit;
+    bool        gamepad = false;     // Bind: do controle (senao, do teclado)
+    bool        swapped = false;     // Sticks: trocados
+    std::string action, control;     // Bind
+};
+
 struct MenuView {
     std::string           title;
     std::vector<MenuItem> items;
@@ -78,9 +104,20 @@ public:
     const Preferences& prefs() const { return prefs_; }
     // O que mudou desde a ultima chamada (para aplicar e gravar); false se nada.
     bool take_changes(Preferences& out);
-    // A pagina Controles mostra o mapeamento atual do N3 (rotulo = acao, valor = teclas e botoes); remapear pelo menu
-    // ainda nao existe (aparece "em breve").
-    void set_controls_info(std::vector<MenuItem> info) { controlsInfo_ = std::move(info); }
+    // O mapa em uso (paginas Teclado e Controle); quem tem o menu o troca depois de cada pedido atendido.
+    void set_controls_info(ControlsInfo info) { controls_ = std::move(info); }
+    // Remapear: com uma acao escolhida, o menu espera a tecla ou o botao novo. Enquanto espera, quem le a entrada nao navega:
+    // entrega o que foi apertado a capture(), ou cancel_capture() (Esc). Sem nada em kCaptureSeconds, desiste sozinho.
+    static constexpr double kCaptureSeconds = 10;
+    enum class Capture : uint8_t { None, Keyboard, Gamepad };
+    Capture capturing() const;
+    void    capture(const std::string& control);
+    void    cancel_capture();
+    std::optional<MenuRequest> take_request();
+    // um aviso que fica ate o jogador confirmar (o pedido falhou)
+    void notice(std::string pt, std::string en);
+    // "Sair do jogo" na pagina principal (a Original; o menu da Remastered ja tem o dela)
+    void set_quit_available(bool on) { quit_ = on; }
     // Os shaders de mod encontrados (pagina Efeitos); mark_shader_invalid: um que falhou ao carregar na GPU.
     void set_shaders(std::vector<ShaderChoice> s) { shaders_ = std::move(s); }
     // algum pacote de legendas instalado diz quem fala (campo "personagem"): a opcao de identificacao fica disponivel
@@ -99,7 +136,7 @@ public:
     bool display_pending() const { return pending_ == Pending::Display; }
     void cancel_display();
 
-    enum class Page : uint8_t { Main, Graphics, Audio, Subtitles, Controls, Effects, Camera };
+    enum class Page : uint8_t { Main, Graphics, Audio, Subtitles, Controls, Effects, Camera, Keyboard, Gamepad };
     Page page() const { return page_; }
     bool english() const;  // o idioma da interface (pelo idioma das legendas)
 
@@ -117,12 +154,17 @@ private:
     bool                             speakers_ = false;
     std::string                      returnPt_, returnEn_;
     bool                             open_ = false, dirty_ = false;
-    std::vector<MenuItem>            controlsInfo_;
+    ControlsInfo                     controls_;
+    std::optional<MenuRequest>       request_;
+    MenuRequest                      wanted_;      // a acao que espera a tecla ou o botao
+    std::string                      noticePt_, noticeEn_;
+    bool                             quit_ = false;
     std::vector<ShaderChoice>        shaders_;
     Page                             page_ = Page::Main;
     int                              sel_  = 0;
-    // confirmacao: de tamanho/modo de tela (reverte para `before_`) ou de restaurar padroes
-    enum class Pending : uint8_t { None, Display, Restore } pending_ = Pending::None;
+    // confirmacao: de tamanho/modo de tela (reverte para `before_`), de restaurar padroes (tudo ou so os controles) ou de
+    // sair; Capture espera uma tecla ou um botao, Notice e um aviso
+    enum class Pending : uint8_t { None, Display, Restore, Controls, Quit, Capture, Notice } pending_ = Pending::None;
     Preferences                      before_;
     double                           deadline_ = 0, now_ = 0;  // now_: o ultimo instante visto (contagem)
 };

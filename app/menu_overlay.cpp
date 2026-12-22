@@ -143,7 +143,7 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
                 text(L"›", fTitle, {vr - aw, row.t, vr, row.b}, it.enabled ? static_cast<ID2D1Brush*>(bAccent) : bDim);
                 IDWriteTextLayout* lay = nullptr;
                 const std::wstring val = wide(it.value);
-                if (!val.empty() && SUCCEEDED(m.dw->CreateTextLayout(val.c_str(), UINT32(val.size()), fItem, vr - vl - 2 * aw, rowH, &lay))) {
+                if (!val.empty() && SUCCEEDED(m.dw->CreateTextLayout(val.c_str(), UINT32(val.size()), fItem, vr - vl - 2.4f * aw, rowH, &lay))) {
                     lay->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
                     lay->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                     rt->DrawTextLayout(D2D1::Point2F(vl + aw, row.t), lay, bDim);

@@ -115,7 +115,7 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
             text("\xE2\x80\xBA", fTitle, {vr - aw, row.t, vr, row.b}, it.enabled ? cAccent : cDim);  // U+203A
             if (!it.value.empty())
                 text(it.value, style(size, tx::Weight::Normal, tx::HAlign::Trailing, tx::VAlign::Center),
-                     {vl + aw, row.t, vl + aw + (vr - vl - 2 * aw), row.t + rowH}, cDim);
+                     {vl + aw, row.t, vl + aw + (vr - vl - 2.4f * aw), row.t + rowH}, cDim);
         } else if (!it.value.empty()) {
             const float vl = row.l + (row.r - row.l) * 0.5f, vr = row.r - pad * 0.5f, aw = size * 1.2f;
             if (it.enabled) {

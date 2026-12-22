@@ -5,6 +5,35 @@ pasta for somente leitura, em `%LOCALAPPDATA%\BlueStingerRecomp`, a mesma pasta 
 O arquivo é criado com o mapa padrão na primeira execução. Apague-o para voltar ao padrão. Um arquivo
 com erro é ignorado: o jogo avisa (linha e motivo) e usa o mapa padrão.
 
+## Remapear pelo menu / Remapping in the menu
+
+Abra as configurações (Esc no jogo; na Remastered, também pelo menu inicial ou pela pausa) e entre em **Controles**:
+
+- **Teclado** e **Controle** mostram a tecla ou o botão de cada ação. Escolha a ação e aperte o novo, em até 10 segundos.
+  Esc ou View/Back cancela.
+- Se a tecla ou o botão já era de outra ação, as duas trocam.
+- **Analógicos** escolhe qual dos dois anda; o outro gira a câmera livre.
+- **Restaurar controles** volta ao padrão do teclado e do controle em uso. Perfis de outros controles ficam como estão.
+- A mudança vale na hora e é gravada no `controles.toml`; os comentários e o resto do arquivo ficam. Se o controle em uso
+  tem um perfil, a mudança vai para o perfil; senão, para o `[controle]`.
+- `Esc`, `F5`, `F11` e `F12` e os botões View/Back e Guide são reservados.
+- O menu não remapeia se o `controles.toml` tiver um erro, com o XInput de reserva (só o controle) ou com `--map` (só o
+  teclado). O motivo aparece na linha.
+
+*Open the settings (Esc in the game; in Remastered, also from the title or pause menu) and enter **Controls**:*
+
+- ***Keyboard** and **Gamepad** show the key or button of each action. Select the action and press the new one within 10
+  seconds. Esc or View/Back cancels.*
+- *If the key or button already belonged to another action, the two swap.*
+- ***Analog sticks** selects which stick moves; the other one turns the free camera.*
+- ***Restore controls** restores the defaults of the keyboard and of the gamepad in use. Profiles of other gamepads stay as
+  they are.*
+- *The change applies at once and is saved in `controles.toml`; the comments and the rest of the file stay. If the gamepad
+  in use has a profile, the change goes to the profile; otherwise, to `[controle]`.*
+- *`Esc`, `F5`, `F11` and `F12` and the View/Back and Guide buttons are reserved.*
+- *The menu does not remap if `controles.toml` has an error, with the fallback XInput (gamepad only) or with `--map`
+  (keyboard only). The line shows the reason.*
+
 ## Dispositivos
 
 - **Teclado** da janela; sempre presente.
@@ -40,7 +69,8 @@ com erro é ignorado: o jogo avisa (linha e motivo) e usa o mapa padrão.
   dpup dpdown dpleft dpright misc1 misc2 misc3 misc4 misc5 misc6 paddle1 paddle2 paddle3 paddle4
   touchpad`.
 - **Eixos:** `leftx lefty rightx righty` (−1 a 1) e `lefttrigger righttrigger` (0 a 1). Um gatilho pode
-  ir para um botão (`LT = "leftshoulder"`).
+  ir para um botão (`LT = "leftshoulder"`), e um botão pode ir para um gatilho (`START = "lefttrigger"`, ativo a partir da
+  metade do curso).
 - **Mapa de teclado revisado no N3-3:** mantido igual ao anterior. Ele cobre todas as ações que o jogo
   usa, e mudá-lo quebraria quem já usa `--map`.
 

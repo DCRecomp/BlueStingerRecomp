@@ -7123,6 +7123,30 @@ Não verificado: uma RX 580, um Ryzen 5 5500, o Windows 10 e o Linux. A revisão
 
 *Not verified: an RX 580, a Ryzen 5 5500, Windows 10 and Linux. The Codex review was not done (usage limit).*
 
+### Remapear controles e sair pelo menu, issue #12 (2026-12-22)
+
+A issue #12 pede um menu de configurações dentro do jogo. O menu do Esc já tinha resolução, modo de tela, V-Sync, filtros, volumes, legendas e a sensibilidade da câmera no analógico, nas duas edições. Entraram: remapear teclado e controle em Controles, trocar os analógicos, restaurar os controles e, na Original, "Sair do jogo" com confirmação (a Remastered já tinha). As mudanças vão para o `controles.toml`, com os comentários preservados, e valem na hora. **Ficaram fora** o limite de FPS (o jogo avança pelo VBlank em ritmo fixo; limitar só descartaria ou repetiria imagens) e a sensibilidade do mouse (não há câmera pelo mouse). A proporção 16:9 continua só na Remastered com Vulkan.
+
+*Issue #12 asks for an in-game settings menu. The Esc menu already had resolution, display mode, V-Sync, filters, volumes, subtitles and stick camera sensitivity, in both editions. Added: keyboard and gamepad remapping under Controls, stick swap, restoring the controls and, in the Original, "Quit" with confirmation (the Remastered already had it). Changes go to `controles.toml`, keeping its comments, and apply at once. **Left out**: the FPS cap (the game advances on VBlank at a fixed pace; a cap would only drop or repeat images) and mouse sensitivity (there is no mouse camera). The 16:9 aspect remains Remastered with Vulkan only.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-22 | Original, teclado: trocar A e B grava no arquivo, vale ao fechar o menu, e a tecla antiga deixa de agir / Original, keyboard: swapping A and B is saved, applies when the menu closes, and the old key stops acting | jogo real em janela, entrada gravada (RTX 5080) / real game in a window, recorded input (RTX 5080) |
+| 2026-12-22 | Controle virtual: START no gatilho esquerdo, nas duas edições; continua após reabrir; restaurar volta ao padrão / Virtual gamepad: START on the left trigger, in both editions; kept after reopening; restore returns to the defaults | jogo real em janela, entrada gravada / real game in a window, recorded input |
+| 2026-12-22 | Remastered: a tela mostra a tecla atual de cada ação; troca dos analógicos e restauração / Remastered: the screen shows the current key of each action; stick swap and restore | jogo real em janela / real game in a window |
+| 2026-12-22 | Original: F11 vai e volta da tela cheia; sair com confirmação encerra com código 0 / Original: F11 toggles full screen; quitting with confirmation ends with code 0 | jogo real em janela / real game in a window |
+| 2026-12-22 | Comentários, perfis por controle, conflitos, arquivo inválido e bloqueios / Comments, per-gamepad profiles, conflicts, invalid file and locks | `bs_unit_tests` (415 testes, 0 falhas / 415 tests, 0 failures) |
+| 2026-12-22 | Textos do menu em português e inglês sem corte / Menu texts in Portuguese and English not clipped | teste `remaster`, 288 imagens / `remaster` test, 288 images |
+| 2026-12-22 | Suíte completa, MSVC Release: 37 de 38 passam e `boot_trace` é pulado / Full suite, MSVC Release: 37 of 38 pass and `boot_trace` is skipped | `ctest -j 6` no terminal do Visual Studio / in the Visual Studio terminal |
+
+**Falha intermitente, causa não encontrada:** `bs_render_tests` caiu 2 vezes (falha de memória nos testes de Vulkan), uma na suíte e outra com três cópias ao mesmo tempo. Havia outros jogos usando a GPU. O código executável desse teste é idêntico, byte a byte, ao do `master` sem esta mudança. Depois, não voltou em 24 rodadas completas do `master` e 24 desta mudança, com pastas temporárias separadas, nem na suíte final. Três cópias na mesma pasta temporária também falham entre si, no `master` inclusive, porque dividem nomes fixos de arquivo.
+
+*Intermittent failure, cause not found: `bs_render_tests` crashed twice (memory fault in the Vulkan tests), once in the suite and once with three copies running together. Other games were using the GPU. The executable code of that test is byte-for-byte identical to `master` without this change. It did not return in 24 full runs of `master` and 24 of this change, with separate temporary folders, nor in the final suite. Three copies in the same temporary folder also break each other, on `master` too, because they share fixed file names.*
+
+Não verificado: controles físicos, o menu em inglês na janela real, o efeito da tecla remapeada durante o jogo na Remastered (o código é o mesmo da Original), o F11 depois de mudar o modo de tela no menu, o XInput em uso real, o Windows 10 e o Linux. A revisão do Codex não foi feita (limite de uso).
+
+*Not verified: physical gamepads, the English menu in the real window, the effect of a remapped key during play in the Remastered (the code is the same as in the Original), F11 after changing the display mode in the menu, XInput in real use, Windows 10 and Linux. The Codex review was not done (usage limit).*
+
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
 - No ZIP da v0.9.7-5, a navegação com `--teclas` inseriu o caminho no campo do disco e chegou à tela de componentes com `cdi = ok` em seis casos: GDI americano e japonês, CUE/BIN americano, CDI americano e CHD americano e japonês.
