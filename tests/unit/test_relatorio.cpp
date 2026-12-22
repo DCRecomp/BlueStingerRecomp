@@ -5,8 +5,10 @@
 #include "travamento.h"
 
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <iterator>
+#include <string>
 
 namespace rp = bs::report;
 namespace fs = std::filesystem;
@@ -19,7 +21,8 @@ std::string file(const fs::path& p) {
 }
 size_t lines(const std::string& s) { return size_t(std::count(s.begin(), s.end(), '\n')); }
 fs::path folder(const char* name) {
-    const fs::path d = fs::temp_directory_path() / name;
+    const fs::path d = fs::temp_directory_path() /
+                       (std::string(name) + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::remove_all(d);
     fs::create_directories(d);
     return d;
