@@ -372,6 +372,16 @@ float relative_degrees(int32_t view, int32_t ref) {
     return -float(a) * (360.0f / 65536.0f);                              // o yaw do SDK cresce para a esquerda
 }
 
+GameView game_view(const uint8_t* ram) {
+    GameView v;
+    auto     get = [&](void* to, uint32_t addr, size_t n) { std::memcpy(to, ram + (addr & 0xFFFFFF), n); };
+    uint16_t scene = 0;
+    get(&v.camera, kCamera, 12), get(&v.player, kPlayer, 12);
+    get(&v.pitch, kCamera + 0xC, 4), get(&v.yaw, kCamera + 0x10, 4), get(&scene, kScene, 2);
+    v.scripted = scene != 0;
+    return v;
+}
+
 float move_yaw() {
     const State& s = *g;
     if (!g_installed || s.o.cfg.movement != st::MoveMode::Camera || s.scene || s.vb - s.lastBuild > kIdleVblanks) return 0;

@@ -31,6 +31,8 @@
 #include "settings_menu.h"
 #include "cursor_policy.h"
 #include "travamento.h"
+#include "relatorio.h"
+#include "free_camera.h"
 #include "core/path_case.h"
 #include "localization/mod_packages.h"
 #include "localization/subtitle_service.h"
@@ -69,6 +71,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 
@@ -391,25 +394,7 @@ std::string readFile(const fs::path& path) {
 }
 
 // BMP de 24 bits (de baixo para cima), sem dependencias.
-bool writeBmp(const fs::path& path, const bs::GameFrame& f) {
-    std::ofstream out(path, std::ios::binary);
-    if (!out) return false;
-    const uint32_t rowBytes = (f.width * 3 + 3) & ~3u, dataSize = rowBytes * f.height;
-    auto           u32      = [&](uint32_t v) { out.write(reinterpret_cast<const char*>(&v), 4); };
-    auto           u16      = [&](uint16_t v) { out.write(reinterpret_cast<const char*>(&v), 2); };
-    out.write("BM", 2);
-    u32(54 + dataSize), u32(0), u32(54);
-    u32(40), u32(f.width), u32(f.height), u16(1), u16(24), u32(0), u32(dataSize), u32(2835), u32(2835), u32(0), u32(0);
-    std::vector<uint8_t> row(rowBytes, 0);
-    for (uint32_t y = f.height; y-- > 0;) {
-        for (uint32_t x = 0; x < f.width; ++x) {
-            const uint32_t p = f.argb[size_t(y) * f.width + x];
-            row[3 * x] = uint8_t(p), row[3 * x + 1] = uint8_t(p >> 8), row[3 * x + 2] = uint8_t(p >> 16);
-        }
-        out.write(reinterpret_cast<const char*>(row.data()), rowBytes);
-    }
-    return bool(out);
-}
+bool writeBmp(const fs::path& path, const bs::GameFrame& f) { return bs::report::write_bmp(path, f.width, f.height, f.argb); }
 
 // Nome neutro (o do mapa de teclado de runtime/input) de uma tecla do SDL; vazio se nao mapeavel.
 std::string keyName(SDL_Keycode k) {
@@ -1528,11 +1513,26 @@ struct BugSample {
     bs::PadState pad;
 };
 
+fs::path g_ownLog;  // o log desta execucao, se a saida vai para ele (main)
+
+std::string optionsText(const bs::native::settings::GraphicsSettings& g) {
+    char b[400];
+    std::snprintf(b, sizeof b, "16:9 %d, filtro %d, antialiasing %d, oclusao "
+                         "%d (qualidade %d), sombras %d, luz %d, agua %d, texturas HD %d, bloom %d, CRT %d, shader %d",
+                 int(g.aspect), int(g.filter), int(g.antialiasing), g.ssao,
+                 int(g.ssao_quality), int(g.shadows), g.lighting, int(g.water), g.hd_textures, g.bloom, g.crt, !g.shader.empty());
+    return b;
+}
+
+// F5: o primeiro toque comeca, o segundo salva em bugs\bug-<hora>. O jogo congelado salva sozinho em bugs\travamento-<hora>
+// (FreezeWatch): ai a janela pode nem responder ao F5.
 class BugReport {
     std::mutex lock_;
     std::deque<BugSample> samples_;
 
 public:
+    bs::report::BlackBox box;
+
     void add(const ni::SampleContext& ctx, const ni::ControllerState& state) {
         const auto now = SDL_GetTicks();
         std::lock_guard guard(lock_);
@@ -1545,7 +1545,50 @@ public:
             truncated_ = true;
     }
 
+    // Na thread do jogo, a cada VBlank: a cena 10 vezes por segundo, os desenhos 2 vezes por segundo.
+    void sample(const bs::GameOptions::VblankView& v) {
+        namespace cap = bs::transitional::render_capture;
+        if (v.vblank % 6 == 0) {
+            const auto        view = bs::transitional::free_camera::game_view(v.ram);
+            bs::report::Scene s;
+            s.ms = SDL_GetTicks(), s.vblank = v.vblank, s.room = bs::transitional::gdfs::last_room();
+            s.camera[0] = view.camera.x, s.camera[1] = view.camera.y, s.camera[2] = view.camera.z;
+            s.player[0] = view.player.x, s.player[1] = view.player.y, s.player[2] = view.player.z;
+            s.pitch = view.pitch, s.yaw = view.yaw, s.scripted = view.scripted;
+            s.turned = bs::transitional::free_camera::move_yaw();
+            box.add(std::move(s));
+        }
+        if (v.vblank % 30 != 0) return;
+        box.set_gpu(cap::stats().vk_device);
+        const cap::Frame&  f = cap::last_frame();
+        bs::report::Pieces p;
+        p.ms = SDL_GetTicks(), p.vblank = v.vblank;
+        uint32_t last = ~0u;
+        for (const auto& d : f.cl.draws) {
+            if (!d.vertex_count || size_t(d.first_vertex) + d.vertex_count > f.cl.vertices.size()) continue;
+            const uint32_t t = d.state.texture.value;
+            if (p.list.empty() || t != last || p.list.back().list != uint8_t(d.state.list)) {
+                bs::report::Piece n;
+                n.list = uint8_t(d.state.list);
+                if (t && t <= f.textures.size())
+                    n.texture = f.textures[t - 1].tcw, n.textureWidth = f.textures[t - 1].width, n.textureHeight = f.textures[t - 1].height;
+                n.x0 = n.y0 = n.nearW = 1e9f, n.x1 = n.y1 = n.farW = -1e9f;
+                p.list.push_back(n), last = t;
+            }
+            bs::report::Piece& n = p.list.back();
+            ++n.draws, n.vertices += d.vertex_count;
+            for (uint32_t i = 0; i < d.vertex_count; ++i) {
+                const auto& x = f.cl.vertices[d.first_vertex + i];
+                const float w = x.inv_w != 0 ? 1 / x.inv_w : 0;
+                n.x0 = std::min(n.x0, x.x), n.x1 = std::max(n.x1, x.x), n.y0 = std::min(n.y0, x.y), n.y1 = std::max(n.y1, x.y);
+                n.nearW = std::min(n.nearW, w), n.farW = std::max(n.farW, w);
+            }
+        }
+        box.add(std::move(p));
+    }
+
     bool active() const { return active_; }
+    bool asking() const { return asking_; }  // a janela da descricao esta aberta: o laco da janela para de proposito
 
     void start() {
         std::lock_guard guard(lock_);
@@ -1553,56 +1596,132 @@ public:
         marked_ = SDL_GetTicks();
         truncated_ = false;
         active_ = true;
+        box.start();
     }
 
+    // Os dados vao para o disco antes da pergunta: se a janela da descricao falhar, eles ja estao salvos
     fs::path finish(SDL_Window* window, const bs::GameFrame& frame) {
-        std::vector<BugSample> captured;
+        const Folder folder = create("bug");
+        const auto   text   = write(folder.pending, "F5");
+        box.stop();
         {
             std::lock_guard guard(lock_);
             active_ = false;
-            captured.swap(captured_);
+            captured_ = {};
         }
-        const std::string description = describe(window);
-        if (description.empty()) return {};
+        if (frame.width && !writeBmp(folder.pending / "captura.bmp", frame))
+            throw std::runtime_error("Falha ao salvar a captura.");
+        const std::string pendingNote = "(sem descricao / no description)";
+        writeText(folder.pending, text, pendingNote);
+        std::string description;
+        asking_ = true;
+        try {
+            description = describe(window);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "[relatorio] %s\n", e.what());
+            description = pendingNote;
+        }
+        asking_ = false;
+        if (description.empty()) {  // cancelado
+            fs::remove_all(folder.pending);
+            return {};
+        }
+        writeText(folder.pending, text, description);
+        fs::rename(folder.pending, folder.ready);
+        return folder.ready;
+    }
 
+    // Sem o jogador: de outra thread, com o jogo ou a janela presos.
+    fs::path saveFreeze(const std::string& reason) {
+        const Folder folder = create("travamento");
+        writeText(folder.pending, write(folder.pending, reason), "(salvo sozinho / saved automatically)");
+        fs::rename(folder.pending, folder.ready);
+        std::lock_guard guard(lock_);
+        notice_ = utf8(folder.ready.filename());
+        return folder.ready;
+    }
+    std::string notice() {  // a pasta do ultimo congelamento, para o titulo da janela
+        std::lock_guard guard(lock_);
+        return notice_;
+    }
+
+private:
+    std::atomic<bool> active_{false}, asking_{false};
+    bool truncated_ = false;
+    uint64_t marked_ = 0;
+    std::vector<BugSample> captured_;
+    std::string notice_;
+    const fs::path root_ = userDir() / "bugs";  // ao lado do executavel, se a pasta aceita escrita
+    const std::string user_ = envText(L"USERNAME", L"USER"), home_ = envText(L"USERPROFILE", L"HOME");
+
+    struct Folder {
+        fs::path pending, ready;
+    };
+
+    static std::string envText(const wchar_t* windows, const wchar_t* posix) {
+        auto v = bs::platform::env(windows);
+        if (!v) v = bs::platform::env(posix);
+        return v ? bs::platform::to_utf8(*v) : std::string();
+    }
+
+    Folder create(const char* kind) const {
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
-        const auto root = exeDir() / "bugs";
-        const auto name = "bug-" + std::to_string(stamp);
-        const auto pending = root / (name + ".tmp");
-        const auto ready = root / name;
-        if (!fs::create_directories(pending)) throw std::runtime_error("Pasta de relatorio ja existe.");
-        std::ofstream report(pending / "relatorio.txt");
-        report << "Blue Stinger " << BS_VERSION << "\nEdicao: "
-               << (editionProfile().native_menus ? "Remastered" : "Original") << "\n"
-               << "F5 inicial (ms): " << marked_ << "\n"
-               << "Registro atingiu o limite: " << (truncated_ ? "sim" : "nao") << "\n\n"
-               << description << '\n';
-        std::ofstream entries(pending / "controles.tsv");
+        const auto name = std::string(kind) + "-" + std::to_string(stamp);
+        const Folder f{root_ / (name + ".tmp"), root_ / name};
+        if (!fs::create_directories(f.pending)) throw std::runtime_error("Pasta de relatorio ja existe.");
+        return f;
+    }
+
+    static void save(const fs::path& p, const std::string& text) {
+        std::ofstream out(p, std::ios::binary);
+        out << text;
+        out.close();
+        if (!out) throw std::runtime_error("Falha ao gravar os arquivos.");
+    }
+
+    void writeText(const fs::path& dir, const std::string& text, const std::string& description) const {
+        save(dir / "relatorio.txt", bs::report::anonymize(text + "\n" + description + "\n", user_, home_));
+    }
+
+    // Tudo menos o relatorio.txt, de que devolve o texto
+    std::string write(const fs::path& dir, const std::string& reason) {
+        std::vector<BugSample> captured;
+        std::ostringstream     head;
+        {
+            std::lock_guard guard(lock_);
+            if (active_) captured = captured_;
+            else captured.assign(samples_.begin(), samples_.end());
+            head << "Blue Stinger " << BS_VERSION << "\nMotivo / Reason: " << reason
+                 << "\nEdicao / Edition: " << (editionProfile().native_menus ? "Remastered" : "Original") << "\n"
+                 << "F5 inicial / first F5 (ms): " << (active_ ? std::to_string(marked_) : "-") << "\n"
+                 << "Salvo em / Saved at (ms): " << SDL_GetTicks() << "\n"
+                 << "Registro atingiu o limite / Input limit reached: " << (truncated_ ? "sim / yes" : "nao / no") << "\n";
+        }
+        std::ostringstream entries;
         entries << "ms\tamostra\tbotoes\tLT\tRT\tX\tY\tX2\tY2\tconectado\n";
         for (const auto& [ms, sample, pad] : captured)
             entries << ms << '\t' << sample << '\t' << pad.buttons << '\t'
                     << int(pad.ltrig) << '\t' << int(pad.rtrig) << '\t'
                     << int(pad.joyx) << '\t' << int(pad.joyy) << '\t'
                     << int(pad.joy2x) << '\t' << int(pad.joy2y) << '\t' << pad.connected << '\n';
-        report.close();
-        entries.close();
-        if (!report || !entries) throw std::runtime_error("Falha ao gravar os arquivos.");
-        if (frame.width && !writeBmp(pending / "captura.bmp", frame))
-            throw std::runtime_error("Falha ao salvar a captura.");
-        fs::rename(pending, ready);
-        return fs::path("bugs") / name;
+        save(dir / "controles.tsv", entries.str());
+        // os logs antes das imagens: com o disco cheio, o mais util ja foi
+        if (g_ownLog.empty()) {
+            head << "Log: a saida do jogo foi redirecionada por outro programa / the game output was redirected by another program\n";
+        } else {
+            constexpr size_t kLogLimit = 2u << 20;
+            const fs::path   before    = g_ownLog.parent_path() / (g_ownLog.stem().string() + "-anterior.log");
+            for (const fs::path& log : {g_ownLog, before})
+                if (const std::string t = bs::report::read_log(log, kLogLimit, user_, home_); !t.empty()) save(dir / log.filename(), t);
+        }
+        return head.str() + box.write(dir, double(bs::kFieldRateNum) / double(bs::kFieldRateDen));
     }
-
-private:
-    bool active_ = false, truncated_ = false;
-    uint64_t marked_ = 0;
-    std::vector<BugSample> captured_;
 
     static std::string describe(SDL_Window* parent) {
         const bool fullscreen = (SDL_GetWindowFlags(parent) & SDL_WINDOW_FULLSCREEN) != 0;
         if (fullscreen) SDL_SetWindowFullscreen(parent, false);
-        SDL_Window* popup = SDL_CreateWindow("Descreva o problema", 680, 310, SDL_WINDOW_ALWAYS_ON_TOP);
+        SDL_Window* popup = SDL_CreateWindow("Descreva o problema / Describe the problem", 680, 310, SDL_WINDOW_ALWAYS_ON_TOP);
         SDL_Renderer* renderer = popup ? SDL_CreateRenderer(popup, nullptr) : nullptr;
         std::string description;
         if (renderer) {
@@ -1637,8 +1756,9 @@ private:
                 SDL_SetRenderDrawColor(renderer, 23, 28, 36, 255);
                 SDL_RenderClear(renderer);
                 SDL_SetRenderDrawColor(renderer, 240, 244, 250, 255);
-                SDL_RenderDebugText(renderer, 20, 20, "Descreva o que aconteceu e onde.");
-                SDL_RenderDebugText(renderer, 20, 44, "Enter salva o relatorio. Esc cancela.");
+                SDL_RenderDebugText(renderer, 20, 12, "Descreva o que aconteceu e onde. Enter salva. Esc cancela.");
+                SDL_RenderDebugText(renderer, 20, 32, "Describe what happened and where. Enter saves. Esc cancels.");
+                SDL_RenderDebugText(renderer, 20, 52, "Os dados ficam so neste computador. / The data stays on this computer.");
                 const size_t capacity = 80 * 13;
                 size_t begin = description.size() > capacity ? description.size() - capacity : 0;
                 for (int row = 0; begin < description.size(); ++row, begin += 80)
@@ -1654,6 +1774,63 @@ private:
         SDL_RaiseWindow(parent);
         if (!renderer) throw std::runtime_error("Nao foi possivel abrir a janela de descricao.");
         return description;
+    }
+};
+
+// Vigia o jogo e a janela de uma thread propria: o registro do congelamento sai mesmo com a janela presa. So observa.
+class FreezeWatch {
+public:
+    FreezeWatch(const bs::GameHost& host, BugReport& bugs, bool save)
+        : host_(host), bugs_(bugs), save_(save), beat_(SDL_GetTicks()), thread_([this] { run(); }) {}
+    ~FreezeWatch() {
+        stop_ = true;
+        thread_.join();
+    }
+    void beat() { beat_ = SDL_GetTicks(); }
+
+private:
+    const bs::GameHost&   host_;
+    BugReport&            bugs_;
+    const bool            save_;
+    std::atomic<bool>     stop_{false};
+    std::atomic<uint64_t> beat_;
+    std::thread           thread_;
+
+    void run() {
+        using Event = bs::StallDetector::Event;
+        using Watched = bs::platform::Watched;
+        bs::StallDetector stall;
+        bs::WindowStall   window;
+        while (!stop_) {
+            SDL_Delay(100);
+            const double now = SDL_GetTicks() / 1000.0;
+            const auto   vb  = static_cast<unsigned long long>(host_.vblanks());
+            const Event  e   = stall.update(vb, host_.paused() || !host_.running(), now);
+            if (e == Event::Stalled) {
+                std::fprintf(stderr, "[travado] o jogo nao avanca ha %.0f s, no VBlank %llu; %s; janela: ultima volta ha %.1f s\n",
+                             bs::StallDetector::kSeconds, vb, host_.whereabouts().c_str(), now - beat_ / 1000.0);
+                bs::platform::log_watched_thread(Watched::Game);
+                std::fprintf(stderr, "[travado] depois das amostras: %s\n", host_.whereabouts().c_str());
+                bs::platform::log_watched_thread(Watched::Window);
+                save("o jogo parou de avancar / the game stopped advancing");
+            } else if (e == Event::Recovered) {
+                std::fprintf(stderr, "[travado] o jogo voltou a andar, no VBlank %llu\n", vb);
+            }
+            if (window.update(beat_ / 1000.0, bugs_.asking() || !vb, now)) {
+                std::fprintf(stderr, "[travado] a janela nao responde ha %.0f s, com o jogo no VBlank %llu\n", bs::WindowStall::kSeconds, vb);
+                bs::platform::log_watched_thread(Watched::Window);
+                save("a janela parou de responder / the window stopped responding");
+            }
+        }
+    }
+
+    void save(const char* reason) {
+        if (!save_) return;
+        try {
+            std::fprintf(stderr, "[travado] diagnostico salvo em bugs: %s\n", utf8(bugs_.saveFreeze(reason).filename()).c_str());
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "[travado] diagnostico nao salvo: %s\n", e.what());
+        }
     }
 };
 
@@ -1676,10 +1853,21 @@ void logSlow(const bs::GameHost& host, bs::SlowDetector& slow, uint64_t shown, d
                  g.vulkan ? "Vulkan" : "software", ow, oh, presenter, frame.hiresSeq ? frame.hiresWidth : frame.width,
                  frame.hiresSeq ? frame.hiresHeight : frame.height, g.vsync, SDL_GetNumLogicalCPUCores());
     if (!g.vulkan) return;  // o software desenha como o original: as opcoes abaixo nao valem
-    std::fprintf(stderr, "[lento] opcoes: 16:9 %d, filtro %d, antialiasing %d, oclusao "
-                         "%d (qualidade %d), sombras %d, luz %d, agua %d, texturas HD %d, bloom %d, CRT %d, shader %d\n",
-                 int(g.aspect), int(g.filter), int(g.antialiasing), g.ssao,
-                 int(g.ssao_quality), int(g.shadows), g.lighting, int(g.water), g.hd_textures, g.bloom, g.crt, !g.shader.empty());
+    std::fprintf(stderr, "[lento] opcoes: %s\n", optionsText(g).c_str());
+}
+
+// A maquina e as opcoes em uso, no relatorio.txt
+std::string reportInfo(const std::string& machine, const bs::Preferences& p, bool wide, const bs::GameFrame& frame, int ow, int oh,
+                       bool fullscreen, const char* presenter) {
+    const auto&        g = p.graphics;
+    std::ostringstream o;
+    o << "Disco / Disc: " << bs::kJogoIdentidade << "\nSistema / System: " << machine << ", " << SDL_GetNumLogicalCPUCores() << " threads, "
+      << SDL_GetSystemRAM() << " MB\nRenderizador / Renderer: " << (g.vulkan ? "Vulkan" : "software") << " (" << presenter << ")\nImagem / Image: "
+      << (wide ? "16:9" : "4:3") << ", " << (frame.hiresSeq ? frame.hiresWidth : frame.width) << 'x'
+      << (frame.hiresSeq ? frame.hiresHeight : frame.height) << ", janela / window " << ow << 'x' << oh
+      << (fullscreen ? " (tela cheia / fullscreen)" : "") << ", vsync " << int(g.vsync) << "\nOpcoes / Options: " << optionsText(g)
+      << "\nCamera: " << bs::native::settings::camera_mode_name(p.camera.mode) << "\n";
+    return o.str();
 }
 
 int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Window* window, PresenterRef& pres,
@@ -1687,7 +1875,6 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     // N7c: legendas das falas por cima do gameplay, na resolucao da janela (camada propria; o quadro nao e tocado)
     bs::SubtitleOverlay subs;
     bs::GameFrame frame;
-    bs::StallDetector stall;
     uint64_t      seq  = 0;
     bool          quit = false, fullscreen = false;
     uint64_t      lastTitle = SDL_GetTicks();
@@ -1697,6 +1884,9 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     bs::SlowDetector slow;       // app/lentidao.h
     uint64_t      shownTotal = 0;
     double        presentTotalMs = 0;
+    uint64_t      pictureMs = 0, pictureVblank = 0;  // relatorio do F5
+    bs::SlowSample perfFrom;
+    uint64_t      perfRenders = 0;
     int           captures  = 0;
     int           gfxFailures = 0;
     uint64_t      lastWinShot = 0;  // BS_JANELA_CAPTURA
@@ -1711,7 +1901,11 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
         fullscreen = true;
         SDL_SetWindowFullscreen(window, true);
     }
+    bs::platform::watch_this_thread(bs::platform::Watched::Window);
+    const std::string machine = bs::platform::system_description();
+    auto watch = std::make_unique<FreezeWatch>(host, bugs, !g_recorder && !g_spectator.on);
     while (!quit) {
+        watch->beat();
         if (virtualPad && virtualPad->step()) quit = true;
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -1720,7 +1914,7 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
                 if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                     if (!bugs.active()) {
                         bugs.start();
-                        SDL_SetWindowTitle(window, "Blue Stinger | Relatorio em andamento: F5 para encerrar");
+                        SDL_SetWindowTitle(window, "Blue Stinger | Gravando relatorio: F5 encerra / Recording report: F5 ends it");
                     } else {
                         input.release_keyboard();
                         const bool wasPaused = host.paused();
@@ -1728,10 +1922,11 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
                         try {
                             const auto saved = bugs.finish(window, frame);
                             if (!saved.empty())
-                                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Relatorio salvo",
-                                                         utf8(saved).c_str(), window);
+                                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Relatorio salvo / Report saved",
+                                                         ("Envie esta pasta em um ZIP.\nSend this folder as a ZIP file.\n\n" + utf8(saved)).c_str(),
+                                                         window);
                         } catch (const std::exception& error) {
-                            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Falha ao salvar relatorio", error.what(), window);
+                            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Falha ao salvar relatorio / Could not save the report", error.what(), window);
                         }
                         host.setPaused(wasPaused);
                     }
@@ -1805,18 +2000,6 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
         // criar a textura falha de vez; as demais so se persistirem (~2 s seguidos)
         bool ok = true;
         host.latestFrame(frame, seq);
-        switch (stall.update(host.vblanks(), host.paused(), SDL_GetTicks() / 1000.0)) {
-        case bs::StallDetector::Event::Stalled:
-            std::fprintf(stderr, "[travado] o jogo nao avanca ha %.0f s, no VBlank %llu; %s\n", bs::StallDetector::kSeconds,
-                         static_cast<unsigned long long>(host.vblanks()), host.whereabouts().c_str());
-            bs::platform::log_watched_thread();
-            std::fprintf(stderr, "[travado] depois das amostras: %s\n", host.whereabouts().c_str());
-            break;
-        case bs::StallDetector::Event::Recovered:
-            std::fprintf(stderr, "[travado] o jogo voltou a andar, no VBlank %llu\n", static_cast<unsigned long long>(host.vblanks()));
-            break;
-        case bs::StallDetector::Event::None: break;
-        }
         if (g_recorder && g_recorder->pendingCheckpoint)  // F5: com o quadro desta iteracao
             g_recorder->pendingCheckpoint = false, g_recorder->checkpoint(g_spectator.step.load(), frame);
         // N7c: o quadro na area 4:3 da saida e as camadas nativas (legendas, menu) por cima, pela apresentacao atual
@@ -1869,9 +2052,20 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
         // o framebuffer do jogo nunca passa de 640 (640x476 e 640x240 tambem contam como "largos" para o is_wide_slot)
         const bool      wideCpu = !frame.hiresSeq && frame.width > 640 && bs::native::render::is_wide_slot(frame.width, frame.height);
         const SDL_FRect cpuArea = wideCpu ? bs::frame_area(ow, oh, frame.width, frame.height) : area;
+        // relatorio do F5: duas imagens por segundo. Durante a gravacao no 16:9, a imagem da janela (o quadro da CPU e so o centro)
+        const bool picture = frame.vblank != pictureVblank && SDL_GetTicks() - pictureMs >= 500;
+        const bool pictureWide = picture && wideW && bugs.active();
         const uint64_t presentStart = SDL_GetTicksNS();
-        const bool presented = pres.p->present(frame, seq, wideImage ? wideArea : area, cpuArea, layers, shot || winShot ? &image : nullptr);
+        const bool presented = pres.p->present(frame, seq, wideImage ? wideArea : area, cpuArea, layers,
+                                               shot || winShot || pictureWide ? &image : nullptr);
         const double presentMs = (SDL_GetTicksNS() - presentStart) / 1000000.0;
+        if (picture) {
+            pictureMs = SDL_GetTicks(), pictureVblank = frame.vblank;
+            auto p = pictureWide && image.size() >= size_t(ow) * oh ? bs::report::shrink(image, uint32_t(ow), uint32_t(oh), 240)
+                                                                   : bs::report::shrink(frame.argb, frame.width, frame.height, 240);
+            p.ms = pictureMs, p.vblank = frame.vblank;
+            bugs.box.add(std::move(p));
+        }
         if (presented && pres.p->frame_shown()) ++presentations;
         if (frame.renderCount >= lastRender) renderUpdates += frame.renderCount - lastRender;
         lastRender = frame.renderCount;
@@ -1941,6 +2135,13 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             const double seconds = (now - lastTitle) / 1000.0;
             lastTitle = now;
             const bs::GameStats s = host.stats();
+            const bs::SlowSample total{s.vblanks, s.overBudget, s.gpuRenders, shownTotal, s.workSumMs, s.gpuSumMs, presentTotalMs};
+            if (total.vblank >= perfFrom.vblank && total.renders >= perfFrom.renders && total.workMs >= perfFrom.workMs)  // senao, o jogo recomecou
+                bugs.box.add(bs::report::Perf{now, s.vblanks, seconds, total.vblank - perfFrom.vblank, frame.renderCount - std::min(frame.renderCount, perfRenders),
+                                              total.renders - perfFrom.renders, total.shown - perfFrom.shown, total.workMs - perfFrom.workMs,
+                                              total.gpuMs - perfFrom.gpuMs, total.presentMs - perfFrom.presentMs, host.paused()});
+            perfFrom = total, perfRenders = frame.renderCount;
+            bugs.box.set_info(reportInfo(machine, menu.prefs(), wideW != 0, frame, ow, oh, (flags & SDL_WINDOW_FULLSCREEN) != 0, pres.p->name()));
             char t[240];
             std::snprintf(t, sizeof t, "%s %s - %.1f apresentacoes/s, %.1f quadros 3D/s, %.1f campos/s",
                           kTitle, BS_VERSION, presentations / seconds, renderUpdates / seconds, s.fieldsPerSecond);
@@ -1951,7 +2152,8 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             presentations = renderUpdates = pauseSamples = 0;
             pauseUiMs = pausePresentMs = 0;
             std::string full = g_spectator.on ? t + spectatorText() : std::string(t);
-            if (bugs.active()) full += " | Relatorio em andamento: F5 para encerrar";
+            if (const std::string n = bugs.notice(); !n.empty()) full += " | Congelamento registrado / Freeze recorded: bugs/" + n;
+            if (bugs.active()) full += " | Gravando relatorio: F5 encerra / Recording report: F5 ends it";
             if (g_recorder) {
                 const uint64_t st = g_spectator.step.load();
                 full += (st < g_recorder->rec->base_until() ? " | REPRODUZINDO ate o passo " + std::to_string(g_recorder->rec->base_until())
@@ -1961,6 +2163,7 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             SDL_SetWindowTitle(window, full.c_str());
         }
     }
+    watch.reset();
     if (cursorHidden) {  // nunca sai escondido
         SDL_ShowCursor();
         std::fprintf(stderr, "[cursor] visivel (encerramento); SDL %s\n", SDL_CursorVisible() ? "visivel" : "oculto");
@@ -2837,7 +3040,12 @@ int mainWindow(Args& a) {
         bs::GameOptions opt = gameOptions(a);
         opt.input           = input.get();
         opt.camera          = prefs.camera;  // N7c: [camera] do controles.toml (--camera troca o modo so nesta execucao)
-        if (g_spectator.on || g_recorder)
+        if (!g_recorder && !g_spectator.on)
+            opt.vblankHook = [&bugs](const bs::GameOptions::VblankView& v) {
+                bugs.sample(v);
+                return true;
+            };
+        else
             opt.vblankHook = [](const bs::GameOptions::VblankView& v) {
                 g_spectator.step = v.step;
                 uint32_t on      = 0;  // PDS_PERIPHERAL da porta A, campo `on` (+8)
@@ -2899,7 +3107,7 @@ int main(int, char**) {
     // N8.0). Este e o primeiro atexit do main, logo o ultimo deles a rodar: pega o que os relatorios registrados depois
     // escreverem. Quem escreve em destrutor estatico fica fora dele.
     const int exitFlush = std::atexit([] { std::fflush(nullptr); });
-    bs::platform::redirect_output(userDir() / L"bluestinger.log");
+    if (const fs::path log = userDir() / L"bluestinger.log"; bs::platform::redirect_output(log)) g_ownLog = log;
     setupCrashLog();
     if (exitFlush != 0) {
         std::fprintf(stderr, "erro: nao foi possivel registrar o esvaziamento da saida no encerramento\n");

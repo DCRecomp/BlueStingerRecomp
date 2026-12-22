@@ -75,6 +75,25 @@ fs::path default_saves_dir() {
 
 uint32_t process_id() { return uint32_t(GetCurrentProcessId()); }
 
+std::string system_description() {
+    std::string   s = "Windows";
+    const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    // RtlGetVersion: a versao de verdade (GetVersionEx depende do manifesto)
+    using VersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+    OSVERSIONINFOW v{};
+    v.dwOSVersionInfoSize = sizeof v;
+    if (const auto f = nt ? reinterpret_cast<VersionFn>(reinterpret_cast<void*>(GetProcAddress(nt, "RtlGetVersion"))) : nullptr; f && f(&v) == 0)
+        s += " " + std::to_string(v.dwMajorVersion) + "." + std::to_string(v.dwMinorVersion) + "." + std::to_string(v.dwBuildNumber);
+    if (nt && GetProcAddress(nt, "wine_get_version")) s += " (Wine/Proton)";
+    wchar_t cpu[128] = L"";
+    DWORD   bytes = sizeof cpu;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString", RRF_RT_REG_SZ,
+                     nullptr, cpu, &bytes) == ERROR_SUCCESS)
+        s += ", " + to_utf8(cpu);
+    while (s.back() == ' ') s.pop_back();  // o nome do processador vem preenchido com espacos
+    return s;
+}
+
 std::optional<std::wstring> env(const wchar_t* name) {
     const wchar_t* v = _wgetenv(name);
     if (!v) return std::nullopt;
@@ -85,9 +104,9 @@ std::FILE* open_for_write(const fs::path& p) { return _wfopen(p.c_str(), L"w"); 
 
 // Sem console (subsistema grafico) e sem redirecionamento pelo processo pai: stdout e
 // stderr vao para bluestinger.log.
-void redirect_output(const fs::path& log) {
+bool redirect_output(const fs::path& log) {
     const HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
-    if (h && h != INVALID_HANDLE_VALUE) return;  // saida redirecionada (testes, scripts)
+    if (h && h != INVALID_HANDLE_VALUE) return false;  // saida redirecionada (testes, scripts)
     // o arquivo e zerado uma vez e as duas streams abrem em modo de acrescimo: cada escrita
     // vai para o fim do arquivo, entao stdout e stderr nao se sobrescrevem (no subsistema
     // grafico as streams comecam sem descritor; as duas precisam ser reabertas)
@@ -96,13 +115,14 @@ void redirect_output(const fs::path& log) {
     // abortava o processo por parametro invalido. Tambem permite ler o log com o jogo aberto.
     MoveFileExW(log.c_str(), (log.parent_path() / (log.stem().wstring() + L"-anterior.log")).c_str(), MOVEFILE_REPLACE_EXISTING);
     FILE* t = _wfsopen(log.c_str(), L"w", _SH_DENYNO);  // zera o arquivo
-    if (!t) return;
+    if (!t) return false;
     std::fclose(t);
     // _wfreopen (sem _s) reassocia as proprias streams e abre compartilhado, como fopen
     const bool errOk = _wfreopen(log.c_str(), L"a", stderr) != nullptr;
     const bool outOk = _wfreopen(log.c_str(), L"a", stdout) != nullptr;
     if (errOk) std::setvbuf(stderr, nullptr, _IONBF, 0);
     if (outOk) std::setvbuf(stdout, nullptr, _IONBF, 0);
+    return errOk;
 }
 
 static std::atomic<uint64_t> g_failureVblank{0};
@@ -200,19 +220,19 @@ static void reserve_failure_stack() {
     SetThreadStackGuarantee(&bytes);
 }
 
-static std::atomic<HANDLE> g_watched{nullptr};
+static std::atomic<HANDLE> g_watched[2];
 
-void watch_this_thread() {
+void watch_this_thread(Watched who) {
     reserve_failure_stack();
     HANDLE h = nullptr;
     if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &h,
                          THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, 0))
         return;
-    if (HANDLE old = g_watched.exchange(h)) CloseHandle(old);  // o jogo reiniciou pelo menu: a thread anterior ja acabou
+    if (HANDLE old = g_watched[int(who)].exchange(h)) CloseHandle(old);  // o jogo reiniciou pelo menu: a thread anterior ja acabou
 }
 
-void log_watched_thread() {
-    const HANDLE h = g_watched.load();
+void log_watched_thread(Watched who) {
+    const HANDLE h = g_watched[int(who)].load();
     if (!h) return;
     for (int sample = 0; sample < 3; ++sample) {
         if (sample) Sleep(50);
@@ -224,7 +244,7 @@ void log_watched_thread() {
         if (SuspendThread(h) == DWORD(-1)) return;
         if (GetThreadContext(h, &c)) n = walk_stack(c, pc);
         ResumeThread(h);
-        std::fprintf(stderr, "  thread do jogo, amostra %d\n", sample + 1);
+        std::fprintf(stderr, "  thread %s, amostra %d\n", who == Watched::Game ? "do jogo" : "da janela", sample + 1);
         for (int i = 0; i < n && i < (sample ? 8 : kFrames); ++i) print_address("  em ", pc[i]);
     }
 }

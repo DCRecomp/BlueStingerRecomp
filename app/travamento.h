@@ -37,4 +37,23 @@ private:
     int      count_ = 0;
 };
 
+// A janela presa com o jogo andando (a imagem para e o som continua: apresentacao ou driver de video). `beat` e a hora da
+// ultima volta do laco da janela; `excused`: parada esperada (o relatorio do F5 aberto). O limite e maior porque segurar a
+// barra de titulo tambem para o laco.
+class WindowStall {
+public:
+    static constexpr double kSeconds = 15.0;
+    bool update(double beat, bool excused, double now) {
+        const bool gap = now - last_ > StallDetector::kGap;
+        last_          = now;
+        if (excused || gap || beat != beat_) beat_ = beat, since_ = now;
+        if (done_ || now - since_ < kSeconds) return false;
+        return done_ = true;  // um por execucao
+    }
+
+private:
+    double beat_ = 0, since_ = 0, last_ = 0;
+    bool   done_ = false;
+};
+
 } // namespace bs

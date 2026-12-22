@@ -103,6 +103,14 @@ float move_yaw();
 // que a vista sai do enquadramento do jogo nesse toque. Na thread do jogo.
 native::input::ControllerState relative_input(const native::input::ControllerState& s);
 
+// A camera do jogo e o jogador direto da RAM (16 MB), com qualquer modo de camera (relatorio do F5)
+struct GameView {
+    Vec3    camera, player;
+    int32_t pitch = 0, yaw = 0;
+    bool    scripted = false;
+};
+GameView game_view(const uint8_t* ram);
+
 struct Stats {
     uint64_t builds = 0, applied = 0, suspended = 0, cuts = 0, foreign = 0;  // foreign: chamadas de outros pontos
     uint64_t rooms = 0;  // cortes por troca de cenario (gdfs::room_loads)
