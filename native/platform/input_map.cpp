@@ -77,6 +77,14 @@ bool isGamepadAxis(std::string_view c) {
     return std::find(std::begin(kGamepadAxes), std::end(kGamepadAxes), c) != std::end(kGamepadAxes);
 }
 
+// O que cada tipo de acao aceita no controle: eixo inteiro, um eixo; LT e RT, botao ou eixo; botao, botao ou gatilho
+bool validGamepad(const Target& t, std::string_view c) {
+    if (t.kind == Target::Kind::AxisFull) return isGamepadAxis(c);
+    if (isGamepadButton(c)) return true;
+    if (t.kind == Target::Kind::Button) return c == "lefttrigger" || c == "righttrigger";
+    return (t.axis == Axis::TriggerL || t.axis == Axis::TriggerR) && isGamepadAxis(c) && c[0] != '-';
+}
+
 const ActionDef* findAction(const std::string& n, bool gamepad) {
     for (const auto& a : kActions)
         if (n == a.name) return &a;
@@ -128,18 +136,16 @@ bool parseSection(const toml::table& t, bool gamepad, std::vector<Binding>& out,
                 controls.push_back(*item);
             }
         } else return fail(error, where + ": use um texto (\"Z\") ou uma lista ([\"Z\", \"ENTER\"])");
-        std::erase_if(out, [&](const Binding& b) { return b.target == def->target; });
+        std::erase_if(out, [&](const Binding& b) { return same_action(b.target, def->target); });
         for (std::string c : controls) {
             if (!gamepad) {
                 c = upper(c);
                 if (!validKey(c)) return fail(error, where + ": tecla desconhecida \"" + c + "\"");
             } else {
                 const bool fullAxis = def->target.kind == Target::Kind::AxisFull;
-                const bool trig     = def->target.kind == Target::Kind::AxisDirection &&
-                                  (def->target.axis == Axis::TriggerL || def->target.axis == Axis::TriggerR);
-                if (fullAxis && !isGamepadAxis(c))
+                if (fullAxis && !validGamepad(def->target, c))
                     return fail(error, where + ": \"" + c + "\" nao e um eixo do controle (leftx, lefty, rightx, righty; \"-\" inverte)");
-                if (!fullAxis && !isGamepadButton(c) && !(trig && isGamepadAxis(c) && c[0] != '-'))
+                if (!fullAxis && !validGamepad(def->target, c))
                     return fail(error, where + ": \"" + c + "\" nao e um botao do controle");
             }
             Target tg = def->target;
@@ -151,6 +157,21 @@ bool parseSection(const toml::table& t, bool gamepad, std::vector<Binding>& out,
 }
 
 } // namespace
+
+std::optional<Target> action_target(std::string_view action, bool gamepad) {
+    const ActionDef* d = findAction(upper(action), gamepad);
+    return d ? std::optional<Target>(d->target) : std::nullopt;
+}
+
+bool same_action(const Target& a, const Target& b) {
+    if (a.kind == Target::Kind::AxisFull && b.kind == Target::Kind::AxisFull) return a.axis == b.axis;
+    return a == b;
+}
+
+bool valid_control(std::string_view action, bool gamepad, std::string_view control) {
+    const auto t = action_target(action, gamepad);
+    return t && (gamepad ? validGamepad(*t, control) : validKey(std::string(control)));
+}
 
 const char* button_name(Button b) {
     for (const auto& a : kActions)

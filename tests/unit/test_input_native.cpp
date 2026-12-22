@@ -133,6 +133,12 @@ BS_TEST(input_native_action_map_and_toml) {
     BS_CHECK(!ni::ActionMap::parse("[mouse]\n", &err));
     BS_CHECK(!ni::ActionMap::parse("[teclado]\nA = \n", &err) && err.find("linha 2") != std::string::npos);
     BS_CHECK(ni::ActionMap::parse("[controle]\nLT = \"leftshoulder\"\nRT = \"righttrigger\"\n", &err));
+    // um gatilho pode acionar um botao (meio curso); invertido, nao
+    BS_CHECK(ni::ActionMap::parse("[controle]\nA = \"lefttrigger\"\n", &err));
+    BS_CHECK(!ni::ActionMap::parse("[controle]\nA = \"-lefttrigger\"\n", &err));
+    // trocar um eixo que estava invertido substitui a ligacao dele (o perfil herda "-lefty" do [controle])
+    auto inv = ni::ActionMap::parse("[controle]\nANALOG_Y = \"-lefty\"\n[perfis.\"030000005e0400008e02000000007200\"]\nANALOG_Y = \"righty\"\n", &err);
+    BS_CHECK(inv && inv.value().profile_for("030000005e0400008e02000000007200") && !controlUsed(inv.value().profile_for("030000005e0400008e02000000007200")->gamepad, "lefty"));
     // arquivo salvo com BOM UTF-8 (Bloco de Notas antigo, PowerShell 5.1) e com CRLF
     auto bom = ni::ActionMap::parse("\xEF\xBB\xBFversao = 1\r\n[teclado]\r\nA = \"SPACE\"\r\n", &err);
     BS_CHECK(bom && bound(bom.value().keyboard, "SPACE", ni::A));

@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,6 +66,13 @@ struct Target {
     float    sign   = 1;   // AxisDirection: -1 ou +1 (gatilho: +1); AxisFull: +1 ou -1 (inverter)
     bool     operator==(const Target&) const = default;
 };
+
+// O alvo de uma acao pelo nome do arquivo ("A", "LT", "CAMERA_X"...); `gamepad` inclui os eixos inteiros.
+std::optional<Target> action_target(std::string_view action, bool gamepad);
+// A mesma acao, sem contar a inversao de um eixo inteiro ("-lefty" e "lefty" sao ANALOG_Y).
+bool same_action(const Target& a, const Target& b);
+// A tecla, o botao ou o eixo existe e pode acionar a acao.
+bool valid_control(std::string_view action, bool gamepad, std::string_view control);
 
 struct Binding {
     std::string control;  // teclado: nome da tecla ("Z", "ENTER", "UP"...); controle: "a", "dpup", "leftx"...
@@ -132,7 +140,10 @@ public:
     explicit InputSystem(ActionMap map = ActionMap::defaults());
     ~InputSystem();
 
+    // So a thread da janela troca o mapa (set_map), entao so ela pode ler por aqui depois de o jogo comecar.
     const ActionMap& map() const { return map_; }
+    // Remapeamento pelo menu: vale na proxima amostra. O backend (SDL ou XInput) e o do inicio.
+    void set_map(ActionMap map);
 
     // Teclado da janela (nomes do mapa); perder o foco solta as teclas (os controles nao).
     void key(std::string_view name, bool down);
@@ -153,6 +164,7 @@ public:
     };
     using XInputReader = std::function<bool(int slot, XInputPad& out)>;
     void enable_xinput(XInputReader reader = {});
+    bool uses_xinput() const;
 
     // Fonte de teste exclusiva (roteiros): com ela, os dispositivos do host nao entram na amostra.
     void set_test_source(SampleFn fn);
@@ -178,6 +190,7 @@ public:
     std::vector<ConnectionEvent> drain_events();
     int                          active_gamepad() const;  // indice do controle que alimenta o jogador 1, -1 = nenhum
     std::vector<std::string>     gamepad_names() const;
+    std::string                  active_guid() const;     // o GUID dele (vazio: nenhum controle)
 
     struct Impl;
 

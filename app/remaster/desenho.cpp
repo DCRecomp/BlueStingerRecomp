@@ -255,6 +255,11 @@ const std::vector<uint32_t>& Desenho::camada_config(const MenuView& v, uint32_t 
         if (it.submenu) {
             const float ax = r - 26 * u, ay = (t + b) / 2;
             c.fill_triangle(ax, ay - 6 * u, ax + 8 * u, ay, ax, ay + 6 * u, cor(kc));
+            if (!it.value.empty()) {  // so informativo, sem setas (como no menu da Original)
+                const float vl = l + 10 * u + rot;
+                x.texto(it.value, vl, t, ax - 12 * u - vl, alt, 17 * u, tx::Weight::Normal,
+                        cor(it.enabled ? id::kTextoSuave : id::kTextoApagado), tx::HAlign::Trailing, tx::VAlign::Center);
+            }
         } else if (!it.value.empty()) {
             // "< valor >": as setas sao areas do mouse (diminuir e aumentar)
             const float     vr = r - 14 * u, vl = l + 10 * u + rot, aw = 22 * u;

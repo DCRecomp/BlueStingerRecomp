@@ -308,7 +308,6 @@ BS_TEST(settings_menu_restore_defaults_and_controls) {
     bs::Preferences p;
     p.audio.master = 40, p.subtitles.enabled = false, p.subtitles.size_pct = 180, p.subtitles.language = "pt-BR";
     bs::SettingsMenu m(p, {}, {"en-US"});
-    m.set_controls_info({{"A", "Z / a"}, {"START", "ENTER / start"}});
     m.open();
     go(m, "Restaurar padr\u00f5es");
     m.input(MenuAction::Confirm, 0);
@@ -323,9 +322,111 @@ BS_TEST(settings_menu_restore_defaults_and_controls) {
     BS_CHECK(m.prefs() == def);
     go(m, "Controles");
     m.input(MenuAction::Confirm, 0);
-    const auto c = m.view();  // o mapeamento atual do N3 e o remapeamento ainda indisponivel
-    BS_CHECK(find(c, "A") >= 0 && c.items[size_t(find(c, "A"))].value == "Z / a");
-    BS_CHECK(find(c, "Remapear pelo menu") >= 0 && !c.items[size_t(find(c, "Remapear pelo menu"))].enabled);
+    const auto c = m.view();
+    for (const char* l : {"C\u00e2mera", "Teclado", "Controle"})
+        BS_CHECK(find(c, l) >= 0 && c.items[size_t(find(c, l))].enabled && c.items[size_t(find(c, l))].submenu);
+}
+
+// Issue 12: remapear pelo menu. O modelo mostra o mapa, espera a tecla ou o botao e devolve um pedido; nada muda sozinho.
+BS_TEST(settings_menu_remap) {
+    using Info = bs::ControlsInfo;
+    using Kind = bs::MenuRequest::Kind;
+    using Cap  = bs::SettingsMenu::Capture;
+    using Page = bs::SettingsMenu::Page;
+    Info info;
+    info.keyboard = {{"A", {"Z", "SPACE"}}, {"UP", {"UP"}}, {"X", {}}};
+    info.gamepad  = {{"A", {"a"}}, {"LT", {"lefttrigger"}}, {"CAMERA_CENTRALIZAR", {"rightstick"}}};
+    bs::SettingsMenu m(pt(), {}, {"en-US"});
+    m.set_controls_info(info);
+    m.open();
+    go(m, "Controles"), m.input(MenuAction::Confirm, 0);
+    go(m, "Teclado"), m.input(MenuAction::Confirm, 0);
+    BS_CHECK(m.page() == Page::Keyboard);
+    auto v     = m.view();
+    auto value = [&](const char* l) { return v.items[size_t(find(v, l))].value; };
+    BS_CHECK(value("A") == "Z, Espa\u00e7o" && value("Direcional: cima") == "Seta cima" && value("X") == "-");
+    // esperar uma tecla: navegar nao mexe em nada, Voltar desiste, o prazo tambem
+    m.input(MenuAction::Confirm, 100);
+    BS_CHECK(m.capturing() == Cap::Keyboard && m.view().prompt.find("10 s") != std::string::npos);
+    m.input(MenuAction::Down, 101), m.input(MenuAction::Confirm, 101);
+    BS_CHECK(m.capturing() == Cap::Keyboard && m.view().selected == 0);
+    m.input(MenuAction::Back, 102);
+    BS_CHECK(m.capturing() == Cap::None && m.page() == Page::Keyboard && !m.take_request());
+    m.input(MenuAction::Confirm, 103), m.tick(112.9);
+    BS_CHECK(m.capturing() == Cap::Keyboard);
+    m.tick(113);
+    BS_CHECK(m.capturing() == Cap::None && m.view().prompt.empty() && !m.take_request());
+    m.capture("K");  // fora da espera nao vale
+    BS_CHECK(!m.take_request());
+    m.input(MenuAction::Confirm, 120), m.capture("K");
+    auto q = m.take_request();
+    BS_CHECK(q && q->kind == Kind::Bind && !q->gamepad && q->action == "A" && q->control == "K" && !m.take_request());
+    BS_CHECK(m.capturing() == Cap::None && value("A") == "Z, Espa\u00e7o");  // so muda quando quem grava devolver o mapa
+    bs::Preferences p;
+    BS_CHECK(!m.take_changes(p));
+    // a falha vira um aviso que espera a confirmacao
+    m.notice("Falhou.", "Failed.");
+    BS_CHECK(m.view().prompt == "Falhou.");
+    m.input(MenuAction::Down, 121);
+    BS_CHECK(m.view().prompt == "Falhou.");
+    m.input(MenuAction::Confirm, 121);
+    BS_CHECK(m.view().prompt.empty() && !m.take_request());
+    m.input(MenuAction::Back, 121);
+    BS_CHECK(m.page() == Page::Controls);
+    // controle: centralizar so com a camera livre; os analogicos trocam com Direita ou Confirmar
+    go(m, "Controle"), m.input(MenuAction::Confirm, 122);
+    v = m.view();
+    BS_CHECK(m.page() == Page::Gamepad && value("Gatilho esquerdo") == "LT" && !v.items[size_t(find(v, "Centralizar c\u00e2mera"))].enabled);
+    m.input(MenuAction::Confirm, 122);
+    BS_CHECK(m.capturing() == Cap::Gamepad);
+    m.capture("righttrigger");
+    q = m.take_request();
+    BS_CHECK(q && q->gamepad && q->control == "righttrigger");
+    go(m, "Anal\u00f3gicos"), m.input(MenuAction::Right, 123);
+    q = m.take_request();
+    BS_CHECK(q && q->kind == Kind::Sticks && q->swapped);
+    info.sticks = Info::Sticks::Swapped, m.set_controls_info(info);
+    m.input(MenuAction::Confirm, 123);
+    q = m.take_request();
+    BS_CHECK(q && q->kind == Kind::Sticks && !q->swapped);
+    m.input(MenuAction::Back, 124);
+    // restaurar so os controles, com pergunta
+    go(m, "Restaurar controles"), m.input(MenuAction::Confirm, 125);
+    BS_CHECK(!m.view().prompt.empty() && !m.take_request());
+    m.input(MenuAction::Back, 125);
+    BS_CHECK(!m.take_request() && m.page() == Page::Controls);
+    m.input(MenuAction::Confirm, 126), m.input(MenuAction::Confirm, 126);
+    q = m.take_request();
+    BS_CHECK(q && q->kind == Kind::DefaultControls && !m.take_changes(p));
+    // o que nao da para remapear nesta execucao diz por que
+    info.keyboardLock = Info::Lock::LegacyMap, info.gamepadLock = Info::Lock::XInput;
+    m.set_controls_info(info);
+    v = m.view();
+    BS_CHECK(!v.items[size_t(find(v, "Teclado"))].enabled && value("Teclado").find("--map") != std::string::npos);
+    BS_CHECK(!v.items[size_t(find(v, "Controle"))].enabled && !v.items[size_t(find(v, "Restaurar controles"))].enabled);
+    go(m, "Teclado"), m.input(MenuAction::Confirm, 127);
+    BS_CHECK(m.page() == Page::Controls);
+    // fechar com a espera aberta nao deixa pedido
+    info.keyboardLock = Info::Lock::None, m.set_controls_info(info);
+    m.input(MenuAction::Confirm, 128), m.input(MenuAction::Confirm, 128);
+    BS_CHECK(m.capturing() == Cap::Keyboard);
+    m.close();
+    BS_CHECK(m.capturing() == Cap::None && !m.take_request());
+}
+
+// Issue 12: "Sair do jogo" so onde quem tem o menu o oferece, sempre com pergunta.
+BS_TEST(settings_menu_quit) {
+    bs::SettingsMenu m({}, {}, {"en-US"});
+    m.open();
+    BS_CHECK(find(m.view(), "Quit game") < 0);
+    m.set_quit_available(true);
+    go(m, "Quit game"), m.input(MenuAction::Confirm, 0);
+    BS_CHECK(m.view().prompt.find("Unsaved progress") != std::string::npos && !m.take_request());
+    m.input(MenuAction::Back, 0);
+    BS_CHECK(m.is_open() && m.view().prompt.empty() && !m.take_request());
+    m.input(MenuAction::Confirm, 0), m.input(MenuAction::Confirm, 0);
+    const auto q = m.take_request();
+    BS_CHECK(q && q->kind == bs::MenuRequest::Kind::Quit);
 }
 
 // N7c (secao 21): a pagina Efeitos de imagem. Liga a correcao de cor (os ajustes so valem com ela), escolhe o shader de

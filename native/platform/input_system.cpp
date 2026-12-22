@@ -46,7 +46,8 @@ ControllerState padState(const Pad& p, const ActionMap& m) {
                             b.control == "rightx" || b.control == "righty";
         switch (t.kind) {
         case Target::Kind::Button:
-            if (p.down.count(b.control)) s.buttons |= t.button;
+            // um gatilho ligado a um botao aciona a partir da metade do curso, como o jogo ja trata LT e RT
+            if (isTriggerAxis ? axis(b.control) >= 0.5f : p.down.count(b.control) != 0) s.buttons |= t.button;
             break;
         case Target::Kind::AxisFull:
             if (const float v = axis(b.control) * t.sign; v != 0 && s.axis(t.axis) == 0) s.axis(t.axis) = v;
@@ -226,6 +227,16 @@ struct InputSystem::Impl {
 InputSystem::InputSystem(ActionMap map) : map_(std::move(map)), impl_(std::make_unique<Impl>()) {}
 InputSystem::~InputSystem() = default;
 
+void InputSystem::set_map(ActionMap map) {
+    std::lock_guard lk(impl_->mu);
+    map.options.backend = map_.options.backend;
+    map_                = std::move(map);
+    for (Pad& p : impl_->pads) {
+        const Profile* prof = map_.profile_for(p.guid);
+        p.profile           = prof ? prof->name : std::string();
+    }
+}
+
 void InputSystem::key(std::string_view name, bool down) {
     std::lock_guard lk(impl_->mu);
     if (down) impl_->keys.insert(std::string(name));
@@ -334,9 +345,20 @@ std::vector<ConnectionEvent> InputSystem::drain_events() {
     return out;
 }
 
+bool InputSystem::uses_xinput() const {
+    std::lock_guard lk(impl_->mu);
+    return impl_->xinput;
+}
+
 int InputSystem::active_gamepad() const {
     std::lock_guard lk(impl_->mu);
     return impl_->active(map_.options);
+}
+
+std::string InputSystem::active_guid() const {
+    std::lock_guard lk(impl_->mu);
+    const int a = impl_->active(map_.options);
+    return a < 0 ? std::string() : impl_->pads[size_t(a)].guid;
 }
 
 std::vector<std::string> InputSystem::gamepad_names() const {

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <span>
 #include <utility>
 
 namespace bs {
@@ -24,6 +25,56 @@ std::string language_label(const std::string& lang) {
     if (lang == "zh-CN" || lang == "zh") return "Zhongwen (Chinese)";
     return lang;
 }
+// Os nomes do controles.toml por extenso. Os botoes sao por posicao, com as letras do Xbox (as do proprio Dreamcast).
+struct Name {
+    const char *id, *pt, *en;
+};
+std::string named(std::span<const Name> list, const std::string& id, bool english) {
+    for (const Name& n : list)
+        if (id == n.id) return english ? n.en : n.pt;
+    return id;
+}
+std::string action_label(const std::string& id, bool english) {
+    static constexpr Name names[] = {{"START", "Start", "Start"},
+                                     {"UP", "Direcional: cima", "D-pad up"},
+                                     {"DOWN", "Direcional: baixo", "D-pad down"},
+                                     {"LEFT", "Direcional: esquerda", "D-pad left"},
+                                     {"RIGHT", "Direcional: direita", "D-pad right"},
+                                     {"LT", "Gatilho esquerdo", "Left trigger"},
+                                     {"RT", "Gatilho direito", "Right trigger"},
+                                     {"ANALOG_UP", "Andar: cima", "Move up"},
+                                     {"ANALOG_DOWN", "Andar: baixo", "Move down"},
+                                     {"ANALOG_LEFT", "Andar: esquerda", "Move left"},
+                                     {"ANALOG_RIGHT", "Andar: direita", "Move right"},
+                                     {"CAMERA_CENTRALIZAR", "Centralizar câmera", "Recenter camera"}};
+    return named(names, id, english);
+}
+std::string control_label(const std::string& id, bool gamepad, bool english) {
+    static constexpr Name keys[] = {{"UP", "Seta cima", "Up arrow"},           {"DOWN", "Seta baixo", "Down arrow"},
+                                    {"LEFT", "Seta esquerda", "Left arrow"},   {"RIGHT", "Seta direita", "Right arrow"},
+                                    {"SPACE", "Espaço", "Space"},              {"ENTER", "Enter", "Enter"},
+                                    {"TAB", "Tab", "Tab"},                     {"BACKSPACE", "Backspace", "Backspace"},
+                                    {"SHIFT", "Shift", "Shift"},               {"CTRL", "Ctrl", "Ctrl"},
+                                    {"ESC", "Esc", "Esc"}};
+    static constexpr Name pads[] = {{"a", "A", "A"},
+                                    {"b", "B", "B"},
+                                    {"x", "X", "X"},
+                                    {"y", "Y", "Y"},
+                                    {"start", "Start", "Start"},
+                                    {"back", "Back", "Back"},
+                                    {"leftshoulder", "LB", "LB"},
+                                    {"rightshoulder", "RB", "RB"},
+                                    {"lefttrigger", "LT", "LT"},
+                                    {"righttrigger", "RT", "RT"},
+                                    {"leftstick", "L3", "L3"},
+                                    {"rightstick", "R3", "R3"},
+                                    {"dpup", "D-pad cima", "D-pad up"},
+                                    {"dpdown", "D-pad baixo", "D-pad down"},
+                                    {"dpleft", "D-pad esquerda", "D-pad left"},
+                                    {"dpright", "D-pad direita", "D-pad right"}};
+    return gamepad ? named(pads, id, english) : named(keys, id, english);
+}
+
 std::string pct(uint32_t v) { return std::to_string(v) + " %"; }
 
 template <class E> E cycle(E e, int dir, int count) { return E((int(e) + dir + count) % count); }
@@ -49,6 +100,7 @@ struct SettingsMenu::Entry {
     std::function<void(Preferences&, int)> change;  // dir = -1 / +1 (Confirmar = +1)
     std::function<void(SettingsMenu&)>     action;  // em vez de mudar valor: abrir pagina etc.
     bool                                submenu = false;
+    bool                                toggle  = false;  // Esquerda/Direita tambem fazem a `action` (um valor que e um pedido)
 };
 
 SettingsMenu::SettingsMenu(Preferences prefs, st::Capabilities caps, std::vector<std::string> languages,
@@ -63,6 +115,28 @@ void SettingsMenu::open() { open_ = true, page_ = Page::Main, sel_ = 0; }
 void SettingsMenu::close() {
     if (pending_ == Pending::Display) prefs_ = before_, dirty_ = true;  // fechar sem confirmar: volta
     pending_ = Pending::None, open_ = false;
+}
+
+SettingsMenu::Capture SettingsMenu::capturing() const {
+    if (!open_ || pending_ != Pending::Capture) return Capture::None;
+    return wanted_.gamepad ? Capture::Gamepad : Capture::Keyboard;
+}
+
+void SettingsMenu::capture(const std::string& control) {
+    if (capturing() == Capture::None) return;
+    wanted_.control = control;
+    request_ = wanted_, pending_ = Pending::None;
+}
+
+void SettingsMenu::cancel_capture() {
+    if (pending_ == Pending::Capture) pending_ = Pending::None;
+}
+
+std::optional<MenuRequest> SettingsMenu::take_request() { return std::exchange(request_, std::nullopt); }
+
+void SettingsMenu::notice(std::string pt, std::string en) {
+    noticePt_ = std::move(pt), noticeEn_ = std::move(en);
+    if (open_) pending_ = Pending::Notice;
 }
 
 bool SettingsMenu::take_changes(Preferences& out) {
@@ -96,6 +170,8 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
                      }});
         e.push_back({returnPt_.empty() ? L("Voltar ao jogo", "Return to game") : L(returnPt_.c_str(), returnEn_.c_str()), "", true,
                      nullptr, [](SettingsMenu& m) { m.close(); }});
+        if (quit_)
+            e.push_back({L("Sair do jogo", "Quit game"), "", true, nullptr, [](SettingsMenu& m) { m.pending_ = Pending::Quit; }});
         break;
     case Page::Graphics: {
         const auto& g   = prefs_.graphics;
@@ -317,11 +393,57 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
     }
     case Page::Controls:
         sub(L("Câmera", "Camera"), Page::Camera, true, camera_label(prefs_.camera.mode));
-        for (const MenuItem& i : controlsInfo_) e.push_back({i.label, i.value, true, nullptr, nullptr});
-        e.push_back({L("Remapear pelo menu", "Remap from the menu"), L("em breve (controles.toml)", "coming soon (controles.toml)"), false,
-                     nullptr, nullptr});
+        {
+            using Lock = ControlsInfo::Lock;
+            auto why   = [this](Lock l) {
+                return std::string(l == Lock::None        ? ""
+                                   : l == Lock::BadFile   ? L("controles.toml com erro", "error in controles.toml")
+                                   : l == Lock::LegacyMap ? L("definido por --map", "set by --map")
+                                                          : L("indisponível com XInput", "unavailable with XInput"));
+            };
+            const Lock kb = controls_.keyboardLock, gp = controls_.gamepadLock;
+            sub(L("Teclado", "Keyboard"), Page::Keyboard, kb == Lock::None, why(kb));
+            sub(L("Controle", "Gamepad"), Page::Gamepad, gp == Lock::None, why(gp));
+            e.push_back({L("Restaurar controles", "Restore controls"), "", kb == Lock::None && gp == Lock::None, nullptr,
+                         [](SettingsMenu& m) { m.pending_ = Pending::Controls; }});
+        }
         back(Page::Main);
         break;
+    case Page::Keyboard:
+    case Page::Gamepad: {
+        const bool pad = page_ == Page::Gamepad;
+        // so faz efeito com a camera livre e o R3 dela ligado (pagina Camera)
+        const bool recenter = prefs_.camera.mode != st::CameraMode::Original && prefs_.camera.r3_recenter;
+        for (const auto& r : pad ? controls_.gamepad : controls_.keyboard) {
+            std::string v;
+            for (const auto& c : r.controls) v += (v.empty() ? "" : ", ") + control_label(c, pad, english());
+            e.push_back({action_label(r.action, english()), v.empty() ? "-" : v, r.action != "CAMERA_CENTRALIZAR" || recenter, nullptr,
+                         [pad, action = r.action](SettingsMenu& m) {
+                             m.wanted_         = {};
+                             m.wanted_.kind    = MenuRequest::Kind::Bind;
+                             m.wanted_.gamepad = pad, m.wanted_.action = action;
+                             m.pending_ = Pending::Capture, m.deadline_ = m.now_ + kCaptureSeconds;
+                         },
+                         true});
+        }
+        if (pad) {
+            using Sticks    = ControlsInfo::Sticks;
+            const Sticks sk = controls_.sticks;
+            e.push_back({L("Analógicos", "Analog sticks"),
+                         sk == Sticks::Default   ? L("esquerdo anda", "left moves")
+                         : sk == Sticks::Swapped ? L("direito anda", "right moves")
+                                                 : L("personalizado", "custom"),
+                         true, nullptr,
+                         [sk](SettingsMenu& m) {
+                             MenuRequest q;
+                             q.kind = MenuRequest::Kind::Sticks, q.gamepad = true, q.swapped = sk == Sticks::Default;
+                             m.request_ = q;
+                         },
+                         false, true});
+        }
+        back(Page::Controls);
+        break;
+    }
     case Page::Camera: {
         // N7c (secao 23): analogico direito. Original = a camera do jogo (nada instalado): as outras opcoes ficam inativas.
         const auto& c   = prefs_.camera;
@@ -379,12 +501,28 @@ void SettingsMenu::change(int dir, double now) {
         Preferences next = prefs_;
         e[size_t(sel_)].change(next, dir);
         commit(next, now);
+    } else if (e[size_t(sel_)].toggle) {
+        e[size_t(sel_)].action(*this);
     }
 }
 
 void SettingsMenu::input(MenuAction a, double now) {
     if (!open_) return;
     tick(now);
+    if (pending_ == Pending::Capture) {  // so desistir; a tecla ou o botao chega por capture()
+        if (a == MenuAction::Back) pending_ = Pending::None;
+        return;
+    }
+    if (pending_ == Pending::Controls || pending_ == Pending::Quit || pending_ == Pending::Notice) {
+        if (a != MenuAction::Confirm && a != MenuAction::Back) return;
+        if (a == MenuAction::Confirm && pending_ != Pending::Notice) {
+            MenuRequest q;
+            q.kind   = pending_ == Pending::Quit ? MenuRequest::Kind::Quit : MenuRequest::Kind::DefaultControls;
+            request_ = q;
+        }
+        pending_ = Pending::None;
+        return;
+    }
     if (pending_ != Pending::None) {  // so Confirmar (mantem / restaura) ou Voltar (desfaz / cancela)
         if (a == MenuAction::Confirm) {
             if (pending_ == Pending::Restore) {
@@ -419,7 +557,10 @@ void SettingsMenu::input(MenuAction a, double now) {
         break;
     case MenuAction::Back:
         if (page_ == Page::Main) close();
-        else page_ = page_ == Page::Effects ? Page::Graphics : page_ == Page::Camera ? Page::Controls : Page::Main, sel_ = 0;
+        else page_ = page_ == Page::Effects ? Page::Graphics
+                     : page_ == Page::Camera || page_ == Page::Keyboard || page_ == Page::Gamepad ? Page::Controls
+                                                                                                  : Page::Main,
+             sel_ = 0;
         break;
     }
 }
@@ -451,6 +592,7 @@ void SettingsMenu::adjust(int index, int dir, double now) {
 void SettingsMenu::tick(double now) {
     now_ = now;
     if (pending_ == Pending::Display && now >= deadline_) prefs_ = before_, dirty_ = true, pending_ = Pending::None;
+    if (pending_ == Pending::Capture && now >= deadline_) pending_ = Pending::None;
 }
 
 MenuView SettingsMenu::view() const {
@@ -463,7 +605,9 @@ MenuView SettingsMenu::view() const {
                                   root + sep + L("Legendas", "Subtitles"),
                                   root + sep + ct,
                                   root + sep + gr + sep + L("Efeitos de imagem", "Image effects"),
-                                  root + sep + ct + sep + L("Câmera", "Camera")};
+                                  root + sep + ct + sep + L("Câmera", "Camera"),
+                                  root + sep + ct + sep + L("Teclado", "Keyboard"),
+                                  root + sep + ct + sep + L("Controle", "Gamepad")};
     v.title = titles[size_t(page_)];
     for (const auto& e : entries()) v.items.push_back({e.label, e.value, e.enabled, e.submenu});
     v.selected = sel_;
@@ -479,6 +623,21 @@ MenuView SettingsMenu::view() const {
     if (pending_ == Pending::Restore)
         v.prompt = L("Restaurar todas as configurações padrão? (Enter/A = sim, Esc/B = não)",
                      "Restore all default settings? (Enter/A = yes, Esc/B = no)");
+    if (pending_ == Pending::Controls)
+        v.prompt = L("Restaurar os controles padrão? (Enter/A = sim, Esc/B = não)",
+                     "Restore the default controls? (Enter/A = yes, Esc/B = no)");
+    if (pending_ == Pending::Quit)
+        v.prompt = L("Sair do jogo? O que não foi salvo será perdido. (Enter/A = sair, Esc/B = ficar)",
+                     "Quit the game? Unsaved progress will be lost. (Enter/A = quit, Esc/B = stay)");
+    if (pending_ == Pending::Notice) v.prompt = english() ? noticeEn_ : noticePt_;
+    if (pending_ == Pending::Capture) {
+        const std::string left = std::to_string(std::max(0, int(std::ceil(deadline_ - now_))));
+        const std::string what = action_label(wanted_.action, english());
+        v.prompt = english() ? (wanted_.gamepad ? "Press the new button for \"" : "Press the new key for \"") + what + "\". " + left +
+                                   " s (Esc = cancel)"
+                             : (wanted_.gamepad ? "Aperte o novo botão para \"" : "Aperte a nova tecla para \"") + what + "\". " + left +
+                                   " s (Esc = cancelar)";
+    }
     return v;
 }
 
