@@ -7188,6 +7188,14 @@ O jogo podia ficar preso para sempre depois de terminar, em cerca de 1 a cada 1.
 
 *Rare `render` test crash: fixed. It is the intermittent failure recorded on 2026-12-22. An internal thread of the NVIDIA driver (621.47) jumped to an address that is not code; in one of the two captures, our code was shutting Vulkan down. The Vulkan instance is now created once per set of extensions and stays until the process ends; the device is still created and destroyed. Before, 2 crashes in 35 runs of the Vulkan cases; after, 0 in 250 (5 in parallel, RTX 5080). The explanation, that the driver was still using memory of the destroyed instance, is inferred from the stacks and this result, not confirmed in the driver code. The crash was never reproduced in the game; no other driver version was tested.*
 
+Na bateria do Builder da v0.9.7-16, ainda sem a correção, 2 das 400 aberturas seguidas travaram com a mesma pilha, e encerrar o processo de fora não funcionou na que foi tentada. Os dois processos foram soltos à mão.
+
+*In the v0.9.7-16 Builder battery, still without the fix, 2 of the 400 launches in a row hung with the same stack, and ending the process from outside did not work on the one where it was tried. Both processes were released by hand.*
+
+Em aberto: uma vez, com a correção, a Remastered não fechou em 8 s depois de trocar de renderizador duas vezes e foi encerrada pelo teste, sem pilha. O log mostra que a saída já tinha sido esvaziada. Não se repetiu: 72 aberturas curtas com a correção e 72 sem ela, 8 em paralelo na RTX 5080, sem troca de renderizador, fecharam em menos de 8 s. A versão sem a correção já levou 4,1 s para fechar com o PC ocupado, então pode ter sido só lentidão; a causa não foi confirmada.
+
+*Open: once, with the fix, the Remastered did not close within 8 s after switching renderer twice and was ended by the test, with no stack. The log shows the output had already been flushed. It did not happen again: 72 short launches with the fix and 72 without it, 8 in parallel on the RTX 5080, with no renderer switch, closed in under 8 s. The version without the fix once took 4.1 s to close on a busy PC, so it may have been just slowness; the cause was not confirmed.*
+
 O requisito de 60 FPS está em `docs/N9-PLANO.md`, seção 19. Não medido: a taxa dos filmes e as outras salas. O `bs-diff.exe`, ferramenta de desenvolvimento, travou 1 vez em 4.000 e não recebeu a correção.
 
 *The 60 FPS requirement is in `docs/N9-PLANO.md`, section 19. Not measured: the movie rate and the other rooms. `bs-diff.exe`, a development tool, hung once in 4,000 and did not get the fix.*
