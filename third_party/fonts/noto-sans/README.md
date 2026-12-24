@@ -9,5 +9,5 @@ executável do Linux por `native/text/fonts_embed.S.in`; não entra no build do 
 - `NotoSans-SemiBold.ttf` SHA-256: `a4e91fd530ac2b4ef5367240144ff37d7d65d66cf76f2e9a2187b93c676f92d0`
 - Licença: SIL Open Font License 1.1 (`OFL.txt`, `cee9892f…`), sem nome reservado. Sem alterações.
 - Cobertura conferida (`tests/unit/test_text.cpp`): latino com os acentos de pt, es, fr, de e it, latino estendido, grego,
-  cirílico e a pontuação das legendas. Não cobre CJK; as setas ◀ ▶ ▲ ▼ do menu não estão na fonte e são desenhadas.
+  cirílico e a pontuação das legendas. Não cobre CJK (japonês e chinês vêm de `../noto-sans-cjk`); as setas ◀ ▶ ▲ ▼ do menu não estão na fonte e são desenhadas.
 - Kerning: só em GPOS (sem tabela `kern`). Sem shaping (HarfBuzz), os pares não recebem kerning no Linux.

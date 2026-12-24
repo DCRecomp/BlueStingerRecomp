@@ -12,8 +12,9 @@
 //     Voltar), a configuracao anterior volta sozinha;
 //   - "Restaurar padroes" pede confirmacao e volta tudo ao padrao (Original Dreamcast, volumes 100, legendas ligadas),
 //     mantendo o idioma escolhido;
-//   - o idioma da interface acompanha o das legendas (pt-* = portugues, os outros = ingles); com as legendas
+//   - o idioma da interface acompanha o das legendas (ui_text.h; sem traducao = ingles); com as legendas
 //     desativadas fica o ultimo escolhido (o idioma continua gravado em legendas.toml). Vale na hora e no reinicio.
+#include "ui_text.h"
 #include "platform/camera_settings.h"
 #include "platform/edition.h"
 #include "platform/graphics_settings.h"
@@ -84,6 +85,7 @@ struct MenuView {
     int                   selected = 0;
     std::string           prompt;  // confirmacao em curso ("Manter esta configuracao? 12 s") ou vazio
     std::string           help;    // a linha de ajuda do rodape (no idioma da interface)
+    std::string           locale;  // o idioma dos textos (a forma dos ideogramas muda entre japones e chines)
 };
 
 class SettingsMenu {
@@ -141,14 +143,15 @@ public:
 
     enum class Page : uint8_t { Main, Graphics, Audio, Subtitles, Controls, Effects, Camera, Keyboard, Gamepad };
     Page page() const { return page_; }
-    bool english() const;  // o idioma da interface (pelo idioma das legendas)
+    bool   english() const { return lang() != UiLang::Pt; }
+    UiLang lang() const;  // o idioma da interface (pelo idioma das legendas)
 
 private:
     struct Entry;
     std::vector<Entry> entries() const;
     void               change(int dir, double now);
     void               commit(const Preferences& next, double now);
-    const char*        L(const char* pt, const char* en) const { return english() ? en : pt; }
+    const char*        L(const char* pt, const char* en) const { return ui_text(lang(), pt, en); }
 
     Preferences                      prefs_, defaults_;
     native::settings::Capabilities   caps_;

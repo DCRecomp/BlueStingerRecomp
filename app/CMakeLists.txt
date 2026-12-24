@@ -2,6 +2,7 @@
 add_library(bs_app_core STATIC game_host.cpp assist.cpp
             relatorio.cpp          # o que o relatorio do F5 leva
             subtitle_overlay.cpp   # N7c: legendas das falas por cima do gameplay
+            ui_text.cpp            # os idiomas da interface
             settings_menu.cpp      # N7c: modelo do menu interno de configuracoes
             remaster/entrada_titulo.cpp   # N9.2: pontos de entrada nativos do titulo (so na Remastered)
             remaster/interface.cpp        # N9.2: modelo da interface nativa da Remastered

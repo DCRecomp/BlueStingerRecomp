@@ -103,6 +103,7 @@ const std::vector<uint32_t>& Desenho::camada(const Vista& v, uint32_t w, uint32_
     linhas_.clear(), cortes_.clear();
     if (!w || !h) return buf_;
     tx::Canvas c(buf_, w, h);
+    tx::TextEngine::shared().set_language(v.locale);
     Ctx        x{c, tx::TextEngine::shared(), &cortes_};
     const float W = float(w), H = float(h);
 
@@ -224,6 +225,7 @@ const std::vector<uint32_t>& Desenho::camada_config(const MenuView& v, uint32_t 
     linhas_.clear(), cortes_.clear();
     if (!w || !h) return buf_;
     tx::Canvas c(buf_, w, h);
+    tx::TextEngine::shared().set_language(v.locale);
     Ctx        x{c, tx::TextEngine::shared(), &cortes_};
     const float W = float(w), H = float(h), u = std::min(W / 1280.f, H / 720.f);
     if (sobreTitulo) c.fill_rect({0, 0, W, H}, cor(id::kFundo, 0.35f));  // o titulo animado continua a vista, sem o menu antigo

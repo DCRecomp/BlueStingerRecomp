@@ -91,7 +91,7 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
     const float size = std::max(12.0f, ch * 0.032f);
     auto fmt = [&](float px, DWRITE_FONT_WEIGHT wt, IDWriteTextFormat** out) {
         return SUCCEEDED(m.dw->CreateTextFormat(L"Segoe UI", nullptr, wt, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, px,
-                                                L"", out));
+                                                std::wstring(v.locale.begin(), v.locale.end()).c_str(), out));
     };
     const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
                                                     D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));

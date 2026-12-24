@@ -7267,6 +7267,17 @@ Não verificado: ROG Ally e qualquer controle físico, Linux e a revisão do Cod
 
 *Not verified: ROG Ally and any physical gamepad, Linux, and the Codex review (the model is not available on the account). A running recording is lost if the game is closed before saving, as with F5. The XInput fallback mode has no gamepad menu or shortcut.*
 
+### Menu em sete idiomas (2026-12-24)
+
+O menu interno e as telas da Remastered agora seguem o idioma das legendas também em espanhol, francês, russo, japonês e chinês simplificado. Antes, tudo que não era português aparecia em inglês. Uma frase sem tradução aparece em inglês. As traduções não foram revisadas por falantes nativos.
+
+*The internal menu and the Remastered screens now follow the subtitle language in Spanish, French, Russian, Japanese and Simplified Chinese too. Until now everything except Portuguese was shown in English. A phrase with no translation falls back to English. The translations have not been reviewed by native speakers.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-24 | Textos em `app/ui_text.cpp`; recortes da Noto Sans JP/SC no executável / *texts and embedded font subsets* | `remaster_desenho_sem_cortes_em_resolucoes_e_idiomas`: 642 imagens, nenhum texto cortado, caractere ausente ou frase sem tradução / *642 images, no clipped text, missing character or untranslated phrase* |
+| 2026-12-24 | **Não verificado / *Not verified*** | O menu da Original no Windows (DirectWrite) nestes idiomas e o Linux, na tela / *the Original's Windows menu in these languages and Linux, on screen* |
+
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
 - No ZIP da v0.9.7-5, a navegação com `--teclas` inseriu o caminho no campo do disco e chegou à tela de componentes com `cdi = ok` em seis casos: GDI americano e japonês, CUE/BIN americano, CDI americano e CHD americano e japonês.

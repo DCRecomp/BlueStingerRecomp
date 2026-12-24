@@ -176,6 +176,7 @@ std::vector<std::pair<fs::path, std::wstring>> extra_licenses(const fs::path& ki
     return {{kit / "third_party" / "freetype" / "LICENSE.TXT", L"FreeType-LICENSE.txt"},
             {kit / "third_party" / "freetype" / "docs" / "FTL.TXT", L"FreeType-FTL.txt"},
             {kit / "third_party" / "fonts" / "noto-sans" / "OFL.txt", L"NotoSans-OFL-1.1.txt"},
+            {kit / "third_party" / "fonts" / "noto-sans-cjk" / "OFL.txt", L"NotoSansCJK-OFL-1.1.txt"},
             {kit / "third_party" / "pl_mpeg" / "LICENSE", L"pl_mpeg-MIT.txt"},
             {kit / "third_party" / "dr_libs" / "LICENSE", L"dr_flac-MIT0.txt"},
             {kit / "third_party" / "xiph" / "libogg" / "COPYING", L"libogg-BSD.txt"},

@@ -13,4 +13,28 @@ bs_font_noto_regular_end:
 bs_font_noto_semibold:
     .incbin "@BS_FONT_SEMIBOLD@"
 bs_font_noto_semibold_end:
+    .balign 16
+    .globl bs_font_jp_regular
+    .globl bs_font_jp_regular_end
+bs_font_jp_regular:
+    .incbin "@BS_FONT_JP_REGULAR@"
+bs_font_jp_regular_end:
+    .balign 16
+    .globl bs_font_jp_semibold
+    .globl bs_font_jp_semibold_end
+bs_font_jp_semibold:
+    .incbin "@BS_FONT_JP_SEMIBOLD@"
+bs_font_jp_semibold_end:
+    .balign 16
+    .globl bs_font_sc_regular
+    .globl bs_font_sc_regular_end
+bs_font_sc_regular:
+    .incbin "@BS_FONT_SC_REGULAR@"
+bs_font_sc_regular_end:
+    .balign 16
+    .globl bs_font_sc_semibold
+    .globl bs_font_sc_semibold_end
+bs_font_sc_semibold:
+    .incbin "@BS_FONT_SC_SEMIBOLD@"
+bs_font_sc_semibold_end:
     .section .note.GNU-stack,"",@progbits

@@ -1,6 +1,6 @@
 # N9.2 (Windows): as fontes do texto (Noto Sans, OFL 1.1) como vetores C++, para o MSVC, que nao monta o .incbin do
 # fonts_embed.S.in do Linux. Chamado na compilacao (native/CMakeLists.txt):
-#   cmake -DREGULAR=<ttf> -DSEMIBOLD=<ttf> -DOUT=<fonts_embed.cpp> -P fonts_embed.cmake
+#   cmake -DREGULAR=<ttf> -DSEMIBOLD=<ttf> -DJP_REGULAR=... -DSC_SEMIBOLD=<ttf> -DOUT=<fonts_embed.cpp> -P fonts_embed.cmake
 function(bs_font_array var path out)
   file(READ "${path}" hex HEX)
   string(LENGTH "${hex}" n)
@@ -11,12 +11,18 @@ function(bs_font_array var path out)
   set(${out} "alignas(16) const unsigned char ${var}[${bytes}] = {\n${body}\n};\nconst std::size_t ${var}_size = ${bytes};\n" PARENT_SCOPE)
 endfunction()
 
-bs_font_array(bs_font_noto_regular_data "${REGULAR}" reg)
-bs_font_array(bs_font_noto_semibold_data "${SEMIBOLD}" semi)
-file(WRITE "${OUT}.tmp" "// Gerado por native/text/fonts_embed.cmake a partir de third_party/fonts/noto-sans (OFL 1.1). Nao editar.\n"
-  "#include \"text/fonts_embed.h\"\n\n#include <cstddef>\n\nnamespace {\n${reg}${semi}}\n\n"
+set(arrays "")
+set(cases "")
+set(i 0)
+foreach(font REGULAR SEMIBOLD JP_REGULAR JP_SEMIBOLD SC_REGULAR SC_SEMIBOLD)  # a ordem de fonts_embed.h
+  bs_font_array(bs_font_${font} "${${font}}" one)
+  string(APPEND arrays "${one}")
+  string(APPEND cases "    if (i == ${i}) return {bs_font_${font}, bs_font_${font}_size};\n")
+  math(EXPR i "${i} + 1")
+endforeach()
+file(WRITE "${OUT}.tmp" "// Gerado por native/text/fonts_embed.cmake a partir de third_party/fonts (OFL 1.1). Nao editar.\n"
+  "#include \"text/fonts_embed.h\"\n\n#include <cstddef>\n\nnamespace {\n${arrays}}\n\n"
   "namespace bs::native::text {\nFontBlob embedded_font(int i) {\n"
-  "    if (i == 0) return {bs_font_noto_regular_data, bs_font_noto_regular_data_size};\n"
-  "    if (i == 1) return {bs_font_noto_semibold_data, bs_font_noto_semibold_data_size};\n"
+  "${cases}"
   "    return {};\n}\n}\n")
 file(RENAME "${OUT}.tmp" "${OUT}")

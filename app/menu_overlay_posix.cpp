@@ -50,6 +50,7 @@ void arrow(tx::Canvas& c, Arrow a, const Rect& r, float px, const tx::Color& col
 
 struct MenuOverlay::Impl {
     tx::TextEngine&       engine  = tx::TextEngine::shared();
+    engine.set_language(v.locale);
     uint64_t              version = 0;
     std::vector<uint32_t> buf;
     std::string           last;

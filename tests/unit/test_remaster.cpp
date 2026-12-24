@@ -155,11 +155,11 @@ BS_TEST(remaster_gravar_problema_na_pausa) {
 }
 
 BS_TEST(remaster_ingles_e_acoes) {
-    rm::Interface ui(true);
+    rm::Interface ui(bs::UiLang::En);
     ui.abrir_pausa(dois_perfis());
     const auto v = ui.vista();
     for (const char* r : {"Resume", "Save", "Load", "Settings", "Main menu", "Quit game"}) BS_CHECK(achar(v, r) >= 0);
-    BS_CHECK(rm::Interface::data_texto(0, true) == "date unknown");
+    BS_CHECK(rm::Interface::data_texto(0, bs::UiLang::En) == "date unknown");
     rm::Acao a;
     BS_CHECK(rm::acao_de_nome("carregar", a) && a == rm::Acao::Carregar && !rm::acao_de_nome("x", a));
     BS_CHECK(std::string(rm::acao_nome(rm::Acao::NovoJogo)) == "novojogo");
@@ -173,28 +173,30 @@ BS_TEST(remaster_desenho_sem_cortes_em_resolucoes_e_idiomas) {
     const std::pair<uint32_t, uint32_t> tamanhos[] = {{800, 600}, {1024, 768}, {1280, 720}, {1366, 768}, {1920, 1080},
                                                       {2560, 1080}, {2560, 1440}, {3840, 2160}};
     size_t imagens = 0, cortes = 0;
-    for (bool en : {false, true}) {
-        rm::Interface ui(en);
+    for (const bs::UiLang lang : bs::kUiLangs) {
+        auto              T  = [&](const char* pt, const char* en) { return bs::ui_text(lang, pt, en); };
+        const std::string id = std::string(bs::ui_lang_code(lang)).substr(0, 2);
+        rm::Interface ui(lang);
         ui.set_versao("v0.9.0-teste");
         // as telas da Remastered
         std::vector<std::pair<std::string, rm::Vista>> telas;
         ui.abrir_inicial(dois_perfis()), telas.push_back({"inicial", ui.vista()});
         ui.abrir_inicial({}), telas.push_back({"inicial-vazio", ui.vista()});
-        ui.abrir_inicial(dois_perfis()), ate(ui, en ? "Load" : "Carregar"), ui.input(MenuAction::Confirm), telas.push_back({"perfis", ui.vista()});
-        ui.abrir_inicial({}), ate(ui, "Extras"), ui.input(MenuAction::Confirm), telas.push_back({"extras", ui.vista()});
-        ui.abrir_inicial({}), ui.aguardar(en ? "Loading profile 1..." : "Carregando o perfil 1..."), telas.push_back({"aguarde", ui.vista()});
-        ui.abrir_inicial({}), ui.erro(en ? "Profile 1 could not be loaded: the file does not match this game." :
-                                            "Não foi possível carregar o perfil 1: o arquivo não é deste jogo."),
+        ui.abrir_inicial(dois_perfis()), ate(ui, T("Carregar", "Load")), ui.input(MenuAction::Confirm), telas.push_back({"perfis", ui.vista()});
+        ui.abrir_inicial({}), ate(ui, T("Extras", "Extras")), ui.input(MenuAction::Confirm), telas.push_back({"extras", ui.vista()});
+        ui.abrir_inicial({}), ui.aguardar(bs::ui_fill(T("Carregando o perfil {0}...", "Loading profile {0}..."), "1")), telas.push_back({"aguarde", ui.vista()});
+        ui.abrir_inicial({}), ui.erro(T("Não foi possível carregar este perfil. O arquivo pode estar danificado ou não ser deste jogo.",
+                                          "This profile could not be loaded. The file may be damaged or not belong to this game.")),
             telas.push_back({"erro", ui.vista()});
         ui.set_gravacao(true, true);  // o item mais longo
         ui.abrir_pausa(dois_perfis()), telas.push_back({"pausa", ui.vista()});
-        ui.abrir_pausa(dois_perfis()), ate(ui, en ? "Main menu" : "Menu principal"), ui.input(MenuAction::Confirm), telas.push_back({"confirmar", ui.vista()});
+        ui.abrir_pausa(dois_perfis()), ate(ui, T("Menu principal", "Main menu")), ui.input(MenuAction::Confirm), telas.push_back({"confirmar", ui.vista()});
         // as paginas das configuracoes (o mesmo modelo do menu interno)
         bs::Preferences p;
-        p.subtitles.language = en ? "en-US" : "pt-BR";
+        p.subtitles.language = bs::ui_lang_code(lang);
         bs::native::settings::Capabilities caps;
         caps.vulkan = true, caps.max_msaa = 8, caps.max_anisotropy = 16, caps.max_height = 2160;
-        bs::SettingsMenu cfg(p, caps, {"en-US", "pt-BR"}, bs::native::edition::profile_for(bs::native::edition::Edition::Remastered));
+        bs::SettingsMenu cfg(p, caps, {"en-US", "pt-BR", "es-ES", "fr-FR", "ru-RU", "ja-JP", "zh-CN"}, bs::native::edition::profile_for(bs::native::edition::Edition::Remastered));
         std::vector<std::pair<std::string, bs::MenuView>> paginas;
         cfg.open();
         const size_t principais = cfg.view().items.size();
@@ -232,26 +234,48 @@ BS_TEST(remaster_desenho_sem_cortes_em_resolucoes_e_idiomas) {
             cfg.set_controls_info(ci);
             paginas.push_back({"config-controles-travados", cfg.view()});
         }
+        // os graficos com todos os recursos ligados, linha a linha (a lista rola): os valores mais compridos, em duas telas
+        for (const auto res : {bs::native::settings::Resolution::Original, bs::native::settings::Resolution::P1080}) {
+            bs::Preferences q = p;
+            q.graphics.resolution = res;
+            caps.features = bs::native::settings::Features::all(), caps.wide_frame = true;
+            bs::SettingsMenu todos(q, caps, {bs::ui_lang_code(lang)}, bs::native::edition::profile_for(bs::native::edition::Edition::Remastered));
+            todos.open(), todos.input(MenuAction::Confirm, 0);
+            const size_t linhas = todos.view().items.size();
+            for (size_t k = 0; k < linhas; k += 6) {
+                for (const auto& [w, h] : {std::pair<uint32_t, uint32_t>{800, 600}, {1280, 720}}) {
+                    d.camada_config(todos.view(), w, h, false, rm::area_4x3(w, h));
+                    for (const auto& c : d.cortes())
+                        std::fprintf(stderr, "  corte %s graficos %ux%u: \"%s\" precisa %.0f, cabe %.0f\n", id.c_str(), w, h, c.texto.c_str(), c.precisa, c.cabe);
+                    cortes += d.cortes().size(), ++imagens;
+                }
+                for (int j = 0; j < 6; ++j) todos.input(MenuAction::Down, 0);
+            }
+        }
         for (const auto& [w, h] : tamanhos) {
+            // pt e en em todos os tamanhos; os outros idiomas num de cada formato (4:3, 16:9 e 21:9), o mais apertado
+            if (lang != bs::UiLang::Pt && lang != bs::UiLang::En && !(h == 600 || h == 720 || (w == 2560 && h == 1080))) continue;
             for (const auto& [nome, v] : telas) {
                 const auto& px = d.camada(v, w, h, rm::area_4x3(w, h));
                 for (const auto& c : d.cortes())
-                    std::fprintf(stderr, "  corte %s %s %ux%u: \"%s\" precisa %.0f, cabe %.0f\n", en ? "en" : "pt", nome.c_str(), w, h,
+                    std::fprintf(stderr, "  corte %s %s %ux%u: \"%s\" precisa %.0f, cabe %.0f\n", id.c_str(), nome.c_str(), w, h,
                                  c.texto.c_str(), c.precisa, c.cabe);
                 cortes += d.cortes().size(), ++imagens;
-                if (dir) gravar_bmp(std::filesystem::path(dir) / (nome + (en ? "-en-" : "-pt-") + std::to_string(w) + "x" + std::to_string(h) + ".bmp"), px, w, h);
+                if (dir) gravar_bmp(std::filesystem::path(dir) / (nome + "-" + id + "-" + std::to_string(w) + "x" + std::to_string(h) + ".bmp"), px, w, h);
             }
             for (const auto& [nome, v] : paginas) {
                 const auto& px = d.camada_config(v, w, h, w % 2 == 0, rm::area_4x3(w, h));
                 for (const auto& c : d.cortes())
-                    std::fprintf(stderr, "  corte %s %s %ux%u: \"%s\" precisa %.0f, cabe %.0f\n", en ? "en" : "pt", nome.c_str(), w, h,
+                    std::fprintf(stderr, "  corte %s %s %ux%u: \"%s\" precisa %.0f, cabe %.0f\n", id.c_str(), nome.c_str(), w, h,
                                  c.texto.c_str(), c.precisa, c.cabe);
                 cortes += d.cortes().size(), ++imagens;
-                if (dir) gravar_bmp(std::filesystem::path(dir) / (nome + (en ? "-en-" : "-pt-") + std::to_string(w) + "x" + std::to_string(h) + ".bmp"), px, w, h);
+                if (dir) gravar_bmp(std::filesystem::path(dir) / (nome + "-" + id + "-" + std::to_string(w) + "x" + std::to_string(h) + ".bmp"), px, w, h);
             }
         }
     }
     std::fprintf(stderr, "  %zu imagens, %zu cortes\n", imagens, cortes);
+    for (const std::string& s : bs::ui_missing()) std::fprintf(stderr, "  sem traducao: \"%s\"\n", s.c_str());
+    BS_CHECK(bs::ui_missing().empty());
     BS_CHECK(imagens > 100 && cortes == 0);
 }
 

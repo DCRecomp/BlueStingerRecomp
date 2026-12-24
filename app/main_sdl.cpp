@@ -54,6 +54,7 @@
 #include "pad_contract.h"
 #include "platform/install_config.h"
 #include "video_mw_core.h"
+#include "text/text_engine.h"
 #include "platform/input.h"
 #include "platform/input_remap.h"
 
@@ -750,7 +751,7 @@ public:
     void set_remaster(fs::path saves, std::string versao) {
         remaster_ = true, savesRoot_ = std::move(saves);
         ui_.set_versao(std::move(versao));
-        ui_.set_ingles(menu_.english());
+        ui_.set_idioma(menu_.lang());
         menu_.set_return_label("Voltar", "Back");
         menu_.set_quit_available(false);  // o menu da pausa e o inicial tem o "Sair"
     }
@@ -973,7 +974,8 @@ public:
         s.scale = float(p.subtitles.size_pct) / 100.0f, s.outline = p.subtitles.outline, s.box = p.subtitles.box;
         style_ = s, styleDirty_ = true;
         if (start || p.subtitles.effective_language() != old.subtitles.effective_language())
-            host_.setSubtitleLanguage(p.subtitles.effective_language());
+            host_.setSubtitleLanguage(p.subtitles.effective_language()),
+                bs::native::text::TextEngine::shared().set_language(p.subtitles.language);  // a forma dos ideogramas
         host_.setSubtitleSpeaker(p.subtitles.speaker);  // "Nome: texto" quando o pacote diz quem fala
         // audio (nativo): os tres barramentos com o volume geral
         if (start || !(p.audio == old.audio)) host_.setVolumes(p.audio.gain_music(), p.audio.gain_voices(), p.audio.gain_effects());
@@ -1210,7 +1212,7 @@ private:
     double                            abertoEm_ = 0, fechouEm_ = -10;
     bs::remaster::Vista               ultimaVista_;
 
-    const char* T(const char* pt, const char* en) const { return menu_.english() ? en : pt; }
+    const char* T(const char* pt, const char* en) const { return bs::ui_text(menu_.lang(), pt, en); }
     std::vector<bs::remaster::Perfil> perfis() const { return listarPerfis(savesRoot_); }
     void pausar(bool on) {
         if (on) input_.release_keyboard();  // o que estava apertado solta (o jogo fica parado)
@@ -1337,7 +1339,7 @@ private:
         if (st.quadros != quadrosVistos_) quadrosVistos_ = st.quadros, ultimoQuadroTitulo_ = now;
         // o titulo esta rodando: quadros dele recentes (com o jogo parado, vale o que era antes de parar)
         if (!host_.paused()) tituloAtivo_ = st.noTitulo && now - ultimoQuadroTitulo_ < 0.5;
-        ui_.set_ingles(menu_.english());
+        ui_.set_idioma(menu_.lang());
         if (held_ >= 0 && now >= nextRepeat_ && ui_.aberta() && !menu_.is_open()) ui_.input(bs::MenuAction(held_)), nextRepeat_ = now + 0.12;
         {  // 2026-11-25: o save nativo nos pontos de save (app/remaster/save_nativo.h)
             const rm::EstadoSave sv = rm::SaveNativo::get().estado();
@@ -1379,7 +1381,7 @@ private:
             if (sv.ocupado || sv.resultado == 0) {
                 if (now - desde_ > 40) ui_.erro(T("O jogo n\xC3\xA3o terminou de gravar.", "The game did not finish saving.")), fase_ = Fase::Nada;
             } else if (sv.resultado == 1) {
-                ui_.aguardar(std::string(T("Jogo salvo no perfil ", "Game saved to profile ")) + std::to_string(sv.arquivo + 1) + ".");
+                ui_.aguardar(bs::ui_fill(T("Jogo salvo no perfil {0}.", "Game saved to profile {0}."), std::to_string(sv.arquivo + 1)));
                 fase_ = Fase::Salvo, desde_ = now;
             } else {
                 ui_.erro(T("N\xC3\xA3o foi poss\xC3\xADvel gravar. Verifique o espa\xC3\xA7o em disco e tente de novo no ponto de save.",
@@ -1414,7 +1416,7 @@ private:
             fase_ = Fase::Agindo, desde_ = now;
             break;
         case rm::Pedido::Carregar: {
-            const std::string txt = std::string(T("Carregando o perfil ", "Loading profile ")) + std::to_string(s.arquivo + 1) + "...";
+            const std::string txt = bs::ui_fill(T("Carregando o perfil {0}...", "Loading profile {0}..."), std::to_string(s.arquivo + 1));
             if (ui_.na_pausa()) {  // a partida acaba: o jogo reinicia e carrega no titulo, coberto pela tela de espera
                 ui_.abrir_inicial(perfis());
                 ui_.aguardar(txt);
@@ -1431,7 +1433,7 @@ private:
         }
         case rm::Pedido::Salvar:
             rm::SaveNativo::get().pedir(rm::Acao::Salvar, s.arquivo);
-            ui_.aguardar(std::string(T("Gravando no perfil ", "Saving to profile ")) + std::to_string(s.arquivo + 1) + "...");
+            ui_.aguardar(bs::ui_fill(T("Gravando no perfil {0}...", "Saving to profile {0}..."), std::to_string(s.arquivo + 1)));
             fase_ = Fase::Salvando, desde_ = now;
             break;
         case rm::Pedido::CancelarSave:
