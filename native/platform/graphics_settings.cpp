@@ -101,6 +101,24 @@ GraphicsSettings remastered_best(const GraphicsSettings& base) {
     return s;
 }
 
+GraphicsSettings light_graphics(const GraphicsSettings& base) {
+    GraphicsSettings s = base;
+    if (internal_height(s) > 720) s.resolution = Resolution::P720, s.scale_pct = 100;
+    s.ssao = false, s.vulkan = true;
+    return s;
+}
+
+bool integrated_defaults_due(const GraphicsSettings& s) {
+    const GraphicsSettings best = remastered_best(s);
+    return s.integrated_defaults < kIntegratedDefaults && same_quality(s, best) && s.aspect == best.aspect;
+}
+
+void keep_marks(GraphicsSettings& to, const GraphicsSettings& from) {
+    to.remaster_defaults   = std::max(to.remaster_defaults, from.remaster_defaults);
+    to.aa_defaults         = std::max(to.aa_defaults, from.aa_defaults);
+    to.integrated_defaults = std::max(to.integrated_defaults, from.integrated_defaults);
+}
+
 bool antialiasing_migration_due(const std::string& text) {
     if (text.rfind(kGraphicsHeader, 0) != 0) return false;  // escrito a mao: vale como esta
     toml::table doc;
@@ -313,10 +331,11 @@ std::string to_toml(const GraphicsSettings& s) {
       << "proporcao = \"" << name(s.aspect) << "\"\n"
       << "vsync = " << (s.vsync ? "true" : "false") << "\n"
       << "renderizador = \"" << (s.vulkan ? "vulkan" : "software") << "\"\n";
-    if (s.remaster_defaults || s.aa_defaults) {  // v0.9.7-1; N9.8 (D2)
+    if (s.remaster_defaults || s.aa_defaults || s.integrated_defaults) {  // v0.9.7-1; N9.8 (D2)
         o << "\n[padroes]\n";
         if (s.remaster_defaults) o << "remastered = " << s.remaster_defaults << "\n";
         if (s.aa_defaults) o << "antialiasing = " << s.aa_defaults << "\n";
+        if (s.integrated_defaults) o << "integrada = " << s.integrated_defaults << "\n";
     }
     if (!s.shader_params.empty()) {
         o << "\n[shader_parametros]\n";
@@ -375,6 +394,7 @@ GraphicsSettings from_toml(const std::string& text, std::string* warning) {
     str("tela", "modo", s.window), bln("tela", "vsync", s.vsync);
     num("padroes", "remastered", s.remaster_defaults);  // v0.9.7-1
     num("padroes", "antialiasing", s.aa_defaults);       // N9.8 (D2)
+    num("padroes", "integrada", s.integrated_defaults);
     // N9.5 fase 5 (D5-1): "auto" (o nome gravado ate a fase 4) e "automatico" valem 4:3, com aviso; a proxima gravacao
     // escreve "4:3"
     std::string oldAspect;

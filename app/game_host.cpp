@@ -731,8 +731,10 @@ void GameHost::vblank() {
         stats_.workAvgMs = workSumMs_ / double(n);
         stats_.workSumMs = workSumMs_;
         const auto& rs     = transitional::render_capture::stats();  // desta thread, como os renders
-        stats_.gpuSumMs    = rs.vk_gpu_ms_total;
-        stats_.gpuRenders  = rs.vk_frames;
+        if (rs.vk_frames < gpuSeen_) gpuSeen_ = 0, gpuSeenMs_ = 0;  // trocado pelo menu: as estatisticas dele recomecam
+        stats_.gpuSumMs   += rs.vk_gpu_ms_total - gpuSeenMs_;
+        stats_.gpuRenders += rs.vk_frames - gpuSeen_;
+        gpuSeen_ = rs.vk_frames, gpuSeenMs_ = rs.vk_gpu_ms_total;
         stats_.workMaxMs = std::max(stats_.workMaxMs, work);
         if (work > kFieldMs) ++stats_.overBudget;
         // Diagnostico: BS_FIELD_LOG=1 lista os campos acima do orcamento

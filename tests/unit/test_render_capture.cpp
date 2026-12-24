@@ -962,6 +962,72 @@ BS_TEST(render_vulkan_replay_dump) {
     BS_CHECK(false);
 }
 
+// Diagnostico (nao roda sem a variavel): BS_RENDER_IR_CUSTO=<arquivo de BS_RENDER_IR_GUARDAR> mede, em segundos, o tempo de
+// GPU do render gravado com cada resolucao e cada conjunto de efeitos da Remastered, no dispositivo de BS_VULKAN_GPU. O hash
+// do slot permite comparar a imagem entre duas versoes dos shaders. A primeira configuracao volta no fim: se o custo dela
+// mudou, algo se acumulou no dispositivo ao trocar de opcoes (ou a maquina mudou de velocidade).
+BS_TEST(render_vulkan_replay_cost) {
+    const char* path = std::getenv("BS_RENDER_IR_CUSTO");
+    if (!path || !*path) return;
+    nr::CommandList              cl;
+    std::vector<rc::DumpTexture> tex;
+    BS_CHECK(rc::load_frame_dump(path, cl, tex));
+    std::string err;
+    auto        d = nr::VulkanDevice::create(&err);
+    BS_CHECK(d != nullptr);
+    if (!d) return;
+    std::vector<nr::TextureHandle> h;
+    for (const auto& t : tex) {
+        auto r = d->create_texture(t.desc, std::as_bytes(std::span<const uint32_t>(t.argb)));
+        BS_CHECK(r.ok());
+        if (!r.ok()) return;
+        h.push_back(r.value());
+    }
+    for (auto& dr : cl.draws)
+        if (dr.state.texture) dr.state.texture = h[dr.state.texture.value - 1];
+    std::printf("dispositivo\t%s\tdesenhos\t%zu\tvolumes\t%zu\n", d->stats().device.c_str(), cl.draws.size(), cl.modifiers.size());
+    struct Config {
+        const char* name;
+        int         ao;  // -1 = desligada; senao AoQuality
+        bool        shadows, light, filter, aa;
+    };
+    const Config configs[] = {{"tudo", 2, true, true, true, true},      {"nada", -1, false, false, false, false},
+                              {"sombras", -1, true, false, false, false}, {"ao_baixa", 0, false, false, false, false},
+                              {"ao_media", 1, false, false, false, false}, {"ao_alta", 2, false, false, false, false},
+                              {"luz", -1, false, true, false, false},   {"filtro", -1, false, false, true, false},
+                              {"bordas", -1, false, false, false, true}, {"leve", -1, false, false, true, true},
+                              {"tudo_de_novo", 2, true, true, true, true}};
+    d->set_always_slot(true);
+    for (float height : {480.f, 720.f, 1080.f, 1440.f})
+        for (const Config& c : configs) {
+            d->set_scale(height / 480.f);
+            d->set_ambient_occlusion(c.ao >= 0);
+            if (c.ao >= 0) d->set_ambient_occlusion_quality(nr::AoQuality(c.ao));
+            d->set_shadows(c.shadows);
+            d->set_lighting(c.light);
+            d->set_filtering(c.filter ? 2 : 0, 16);
+            d->set_edge_antialiasing(c.aa);
+            double best = 1e9, sum = 0;
+            int    n = 0;
+            for (int i = 0; i < 12; ++i) {
+                const double before = d->stats().gpu_ms_total;
+                BS_CHECK(d->submit(cl).ok());
+                const double ms = d->stats().gpu_ms_total - before;
+                if (i < 2) continue;  // os primeiros criam imagens e pipelines
+                best = std::min(best, ms), sum += ms, ++n;
+            }
+            uint32_t              w = 0, hh = 0, rw = 0;
+            std::vector<uint32_t> img;
+            uint64_t              hv  = 0xCBF29CE484222325ull;
+            const uint64_t        seq = d->last_slot(w, hh);
+            if (seq && d->read_slot(seq, 0, hh, img, rw))
+                for (uint32_t px : img) hv = (hv ^ px) * 0x100000001B3ull;
+            std::printf("%ux%u\t%s\tmedia\t%.2f\tmenor\t%.2f\timagem\t%016llX\n", w, hh, c.name, sum / n, best,
+                        static_cast<unsigned long long>(hv));
+            std::fflush(stdout);
+        }
+}
+
 #if BS_VALIDACAO
 // N8.7 fase 0 (revisao Codex 20261028-173027): a sonda grafica encadeia a substituicao que ja existia no tratador do Kamui
 // e a devolve ao desligar; uma substituicao instalada depois dela nao e desfeita pelo desligamento

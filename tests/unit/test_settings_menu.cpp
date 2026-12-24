@@ -652,3 +652,39 @@ BS_TEST(cursor_policy_windowed_only) {
         for (bool menu : {false, true})  // 2026-11-25: tela cheia segue a regra da janela (oculto so no gameplay com foco)
             BS_CHECK(bs::cursor_hidden(bs::cursor_state(true, focus, menu)) == (focus && !menu));
 }
+// Relato 227097: no software as opcoes que so valem com o Vulkan aparecem assim e nao mudam; "Graficos leves" resolve num passo
+BS_TEST(settings_menu_software_and_light_graphics) {
+    st::Capabilities caps;
+    caps.vulkan = true, caps.max_height = 2160, caps.max_anisotropy = 16;
+    auto& f = caps.features;
+    f.scaling = f.shadows = f.lighting = f.ssao = f.water = f.filtering = f.antialiasing = f.hd_textures = true;
+    bs::native::edition::EditionProfile profile;
+    profile.enhanced_water = true;
+    bs::Preferences p = pt();
+    p.graphics        = st::remastered_best(p.graphics);
+    p.graphics.vulkan = false;
+    const char* light = "Gráficos leves (mais velocidade)";
+    bs::SettingsMenu m(p, caps, {"en-US"}, profile);
+    m.open();
+    go(m, "Gráficos"), m.input(MenuAction::Confirm, 0);
+    bs::MenuView v = m.view();
+    BS_CHECK(v.items[size_t(find(v, "Renderizador"))].value.find("mais lento") != std::string::npos);
+    const char* rows[] = {"Resolução interna", "Filtragem de texturas", "Antialiasing", "Sombras", "Iluminação aprimorada", "Água", "Texturas HD"};
+    for (const char* l : rows) {
+        const auto& i = v.items[size_t(find(v, l))];
+        BS_CHECK(!i.enabled && i.value.find("só com Vulkan") != std::string::npos);
+    }
+    go(m, light), m.input(MenuAction::Confirm, 0);
+    bs::Preferences got;
+    BS_CHECK(m.take_changes(got) && !m.display_pending() && m.view().prompt.empty());
+    BS_CHECK(got.graphics.vulkan && st::internal_height(got.graphics) == 720 && !got.graphics.ssao);
+    BS_CHECK(got.graphics.shadows == st::Shadows::Enhanced && got.graphics.water == st::Water::High);
+    v = m.view();
+    BS_CHECK(!v.items[size_t(find(v, light))].enabled);  // ja esta leve
+    for (const char* l : rows) BS_CHECK(v.items[size_t(find(v, l))].enabled);
+    // a Original (sem os efeitos) nao tem a linha
+    f.ssao = false;
+    bs::SettingsMenu o(pt(), caps, {"en-US"});
+    o.open(), go(o, "Gráficos"), o.input(MenuAction::Confirm, 0);
+    BS_CHECK(find(o.view(), light) < 0);
+}

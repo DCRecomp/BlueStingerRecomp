@@ -240,6 +240,8 @@ private:
     uint64_t                              rateVblank_ = 0;
     GameStats                             stats_;  // protegido por mutex_
     double                                workSumMs_ = 0;
+    double                                gpuSeenMs_ = 0;  // o que ja entrou em GameStats, do renderizador atual
+    uint64_t                              gpuSeen_ = 0;
     std::unique_ptr<native::files::DataFileSystem> files_;  // provedor nativo de arquivos (N1)
     std::unique_ptr<native::saves::ISaveStore>     saves_;  // provedor nativo de saves (N4)
     GameFrame                                      movie_;  // ultimo quadro do filme nativo (N5)

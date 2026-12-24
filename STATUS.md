@@ -7105,6 +7105,29 @@ Depois das correções: todos os testes passam, análise idêntica (3 883 funç�
 - `tools/dev/regressao.ps1`: limite de 3 h do `n6_h` menor que a duração real (6,1 h); corrigir antes de uma futura integral.
 - clang-cl não está instalado nesta máquina. Por enquanto só o MSVC é testado.
 
+### Lentidão em GPU integrada, relatos do RecompLauncher (2026-12-24)
+
+Um jogador com GPU integrada Radeon 780M relatou o jogo lento "com qualquer opção", e outro, com um Ryzen Z1 Extreme, som falhando. **Causa do primeiro, pelo log dele: os padrões da Remastered (1440p, SSAO alto) pediam 44 ms de GPU por render, e o limite é 33,4 ms. No software, o jogo ficou ainda mais lento e as opções de vídeo não têm efeito**, por isso nada ajudava. O log do segundo mostra trabalho acima do limite e a fila de som esvaziando; é a mesma família de causa, mas não foi reproduzido na máquina dele.
+
+*A player with a Radeon 780M integrated GPU reported the game slow "with any option", and another one, with a Ryzen Z1 Extreme, stuttering audio. **Cause of the first, from their log: the Remastered defaults (1440p, high SSAO) needed 44 ms of GPU per render, and the limit is 33.4 ms. In software the game got even slower and the video options have no effect**, so nothing helped. The second log shows work above the limit and the audio queue running empty; it is the same family of cause, but it was not reproduced on their machine.*
+
+O que mudou: numa GPU integrada, a Remastered nova ou ainda nos padrões passa uma vez para 720p sem SSAO (as opções escolhidas pelo jogador não mudam); as sombras aprimoradas custam menos, com a mesma imagem; o menu tem "Gráficos leves (mais velocidade)" e avisa que o software é mais lento e quais opções só valem no Vulkan; "Restaurar padrões" não é mais desfeito ao reabrir; o log e o F5 trazem a velocidade do processador, a energia e se a GPU é integrada; a média de GPU do log não soma mais errado.
+
+*What changed: on an integrated GPU, a Remastered that is new or still on the defaults switches once to 720p without SSAO (options the player chose do not change); enhanced shadows cost less, with the same image; the menu has "Light graphics (more speed)" and says that software is slower and which options only work with Vulkan; "Restore defaults" is no longer undone on the next start; the log and F5 include processor speed, power state and whether the GPU is integrated; the GPU average in the log no longer adds up wrongly.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-24 | Sombras aprimoradas, custo extra na AMD integrada de 2 CUs: 1080p de 26 para 2 ms, 1440p de 60 para 5 ms; 44 imagens idênticas às de antes / Enhanced shadows, extra cost on the 2 CU integrated AMD: 1080p from 26 to 2 ms, 1440p from 60 to 5 ms; 44 images identical to the old ones | `render_vulkan_replay_cost`, quadros capturados / captured frames |
+| 2026-12-24 | Mesma configuração depois de dez trocas de opção: mesmo custo, nada se acumula / Same configuration after ten option changes: same cost, nothing accumulates | `render_vulkan_replay_cost` |
+| 2026-12-24 | Vulkan, software e Vulkan de novo com o jogo aberto: o ritmo volta ao de antes / Vulkan, software and Vulkan again with the game open: the speed returns to what it was | janela, AMD integrada / window, integrated AMD |
+| 2026-12-24 | Software num Ryzen 7 9700X, na cena de abertura do heliporto: 10 a 20 campos/s / Software on a Ryzen 7 9700X, in the heliport opening scene: 10 to 20 fields/s | janela / window |
+| 2026-12-24 | Primeira abertura: AMD integrada em 720p sem SSAO; RTX 5080 continua em 1440p com SSAO / First start: integrated AMD at 720p without SSAO; RTX 5080 stays at 1440p with SSAO | janela / window |
+| 2026-12-24 | "Gráficos leves", rótulos do software, "Restaurar padrões" mantido ao reabrir, F5 com a linha da máquina / "Light graphics", software labels, "Restore defaults" kept on restart, F5 with the machine line | janela e `bs_unit_tests` / window and `bs_unit_tests` |
+
+**Ressalva: a AMD integrada de 2 CUs não chega ao ritmo normal nem com os gráficos leves** (cerca de 40 a 50 campos/s no jogo e menos de 20 nos trechos mais pesados). A 780M tem cerca de 8 vezes a capacidade dela (estimativa pelo log), então deve sobrar folga. Não verificado: uma 780M, um Z1 Extreme, os aparelhos portáteis na bateria, o Linux. Também não está provado se a máquina do primeiro relato reduziu a velocidade por energia ou temperatura; o próximo F5 mostra.
+
+***Caveat: the 2 CU integrated AMD does not reach normal speed even with light graphics** (about 40 to 50 fields/s in play and below 20 in the heaviest stretches). The 780M has about 8 times its capacity (estimated from the log), so there should be headroom. Not verified: a 780M, a Z1 Extreme, handhelds on battery, Linux. It is also not proven whether the first report's machine slowed down because of power or temperature; the next F5 shows it.*
+
 ### Registro de lentidão, issue #7 (2026-12-21)
 
 A issue #7 relata travadinhas constantes, som falhando e FPS muito baixo, também no renderizador em software (Ryzen 5 5500, RX 580). **A causa não foi encontrada nem reproduzida**, e a issue não traz log. O log também não ajudaria: durante o jogo, ele não dizia o ritmo nem quem gastava o tempo. Agora, cada trecho de 10 s abaixo de 95% do ritmo do console grava linhas `[lento]` (`app/lentidao.h`), fora da pausa e com a janela visível: campos por segundo, trabalho por campo, GPU por render, apresentação e as opções em uso. Uma vez por minuto, no máximo 10 por execução. Nenhuma opção muda sozinha.

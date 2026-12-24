@@ -128,8 +128,9 @@ Picture shrink(const std::vector<uint32_t>& argb, uint32_t width, uint32_t heigh
 
 std::string performance_summary(const std::vector<Perf>& p, double nominal) {
     double seconds = 0, work = 0, gpu = 0, worst = 0;
-    double fields = 0;
+    double fields = 0, cpuLow = 0, cpuHigh = 0;
     for (const Perf& i : p) {
+        if (i.cpuGhz > 0) cpuLow = cpuLow > 0 ? std::min(cpuLow, i.cpuGhz) : i.cpuGhz, cpuHigh = std::max(cpuHigh, i.cpuGhz);
         if (i.paused || !i.fields || i.seconds <= 0) continue;
         const double rate = double(i.fields) / i.seconds;
         if (seconds == 0 || rate < worst) worst = rate;
@@ -144,6 +145,7 @@ std::string performance_summary(const std::vector<Perf>& p, double nominal) {
         rate >= nominal * 0.95 ? "nenhum, ritmo normal / none, normal speed"
         : share >= 0.5         ? "placa de video / graphics card"
                                : "processador / processor");
+    if (cpuHigh > 0) row(out, "Velocidade do processador / Processor speed: ~%.1f a/to %.1f GHz\n", cpuLow, cpuHigh);
     return out;
 }
 
@@ -206,12 +208,12 @@ std::string BlackBox::write(const fs::path& dir, double nominal) const {
     }
     if (lost) text += "Gravacao longa: o comeco foi descartado / Long recording: the beginning was discarded\n";
 
-    std::string out = "ms\tvblank\tpausado\tcampos_s\ttrabalho_ms_campo\tgpu_ms_render\trenders_s\tapresentacao_ms\tapresentacoes_s\n";
+    std::string out = "ms\tvblank\tpausado\tcampos_s\ttrabalho_ms_campo\tgpu_ms_render\trenders_s\tapresentacao_ms\tapresentacoes_s\tcpu_ghz\n";
     for (const Perf& p : perf) {
         const double s = p.seconds > 0 ? p.seconds : 1;
-        row(out, "%llu\t%llu\t%d\t%.1f\t%.2f\t%.2f\t%.1f\t%.2f\t%.1f\n", ull(p.ms), ull(p.vblank), int(p.paused), double(p.fields) / s,
+        row(out, "%llu\t%llu\t%d\t%.1f\t%.2f\t%.2f\t%.1f\t%.2f\t%.1f\t%.2f\n", ull(p.ms), ull(p.vblank), int(p.paused), double(p.fields) / s,
             p.fields ? p.workMs / double(p.fields) : 0.0, p.gpuRenders ? p.gpuMs / double(p.gpuRenders) : 0.0, double(p.renders) / s,
-            p.shown ? p.presentMs / double(p.shown) : 0.0, double(p.shown) / s);
+            p.shown ? p.presentMs / double(p.shown) : 0.0, double(p.shown) / s, p.cpuGhz);
     }
     save(dir / "desempenho.tsv", out);
 
