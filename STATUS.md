@@ -7170,6 +7170,36 @@ Não verificado: controles físicos, o menu em inglês na janela real, o efeito 
 
 *Not verified: physical gamepads, the English menu in the real window, the effect of a remapped key during play in the Remastered (the code is the same as in the Original), F11 after changing the display mode in the menu, XInput in real use, Windows 10 and Linux. The Codex review was not done (usage limit).*
 
+### Travamento raro ao encerrar e medida das imagens por segundo (2026-12-24)
+
+O jogo podia ficar preso para sempre depois de terminar, em cerca de 1 a cada 1.000 aberturas curtas. Era também a causa da falha intermitente do teste `n8_produto_papeis`. A pilha de 5 processos presos foi a mesma: no `ExitProcess`, o destrutor `ProcessToken` do `combase.dll` espera uma inicialização que outra thread do sistema fazia quando foi encerrada. O defeito está no desligamento das DLLs do Windows, depois do fim do nosso código. Agora o processo roda os próprios encerramentos (`_cexit`), esvazia a saída e termina sem passar por esse desligamento.
+
+*The game could hang forever after finishing, in about 1 in 1,000 short launches. This also caused the intermittent `n8_produto_papeis` failure. The stack of 5 hung processes was the same: in `ExitProcess`, the `ProcessToken` destructor in `combase.dll` waits for an initialization that another system thread was running when it was terminated. The fault is in the Windows DLL shutdown, after our code ends. The process now runs its own cleanup (`_cexit`), flushes the output and terminates without going through that shutdown.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-24 | Encerramento: 0 travamentos em 8.000 aberturas, contra 4 em 4.000 do programa anterior; código e saída iguais em todas / Shutdown: 0 hangs in 8,000 launches, against 4 in 4,000 for the previous program; same exit code and output in all | `tools/dev/encerramento.py`, 7 em paralelo / 7 in parallel |
+| 2026-12-24 | O jogo abre, roda 42 s e fecha com código 0, nas duas edições / The game opens, runs for 42 s and closes with code 0, in both editions | jogo real em janela, RTX 5080 / real game in a window, RTX 5080 |
+| 2026-12-24 | Imagens novas por segundo: Original em janela, 30 (68 s, dos logotipos ao jogo); Remastered em janela, um desenho a cada dois campos na RTX 5080 e 30 na AMD integrada quando ela sustenta o ritmo / New images per second: Original in a window, 30 (68 s, from logos to play); Remastered in a window, one draw every two fields on the RTX 5080 and 30 on the integrated AMD when it keeps pace | desenhos por campo no relatório do F5, commit `c0c8f02` / draws per field in the F5 report |
+| 2026-12-24 | Sem janela, 480p, RTX 5080: corredor 30,0; cais, exterior e combate 29,98 em 18.990 campos; outro combate 30,0 / Headless, 480p, RTX 5080: corridor 30.0; pier, exterior and combat 29.98 over 18,990 fields; another fight 30.0 | telemetria do / telemetry from `tools/dev/n95_desempenho.py`, commit `c0c8f02` |
+| 2026-12-24 | Suíte completa, MSVC Release: 37 passam, `boot_trace` pulado por falta de dados / Full suite, MSVC Release: 37 pass, `boot_trace` skipped for lack of data | `ctest -j 6` |
+
+**Queda rara do teste `render`: corrigida.** É a falha intermitente registrada em 2026-12-22. Uma thread interna do driver da NVIDIA (621.47) saltava para um endereço que não é código; em uma das duas capturas, nosso código estava encerrando o Vulkan. A instância do Vulkan agora é criada uma vez por conjunto de extensões e fica até o fim do processo; o dispositivo continua sendo criado e destruído. Antes, 2 quedas em 35 execuções dos casos de Vulkan; depois, 0 em 250 (5 em paralelo, RTX 5080). A explicação, de que o driver ainda usava memória da instância destruída, é deduzida das pilhas e desse resultado, não confirmada no código do driver. No jogo a queda nunca foi reproduzida; outra versão do driver não foi testada.
+
+*Rare `render` test crash: fixed. It is the intermittent failure recorded on 2026-12-22. An internal thread of the NVIDIA driver (621.47) jumped to an address that is not code; in one of the two captures, our code was shutting Vulkan down. The Vulkan instance is now created once per set of extensions and stays until the process ends; the device is still created and destroyed. Before, 2 crashes in 35 runs of the Vulkan cases; after, 0 in 250 (5 in parallel, RTX 5080). The explanation, that the driver was still using memory of the destroyed instance, is inferred from the stacks and this result, not confirmed in the driver code. The crash was never reproduced in the game; no other driver version was tested.*
+
+Na bateria do Builder da v0.9.7-16, ainda sem a correção, 2 das 400 aberturas seguidas travaram com a mesma pilha, e encerrar o processo de fora não funcionou na que foi tentada. Os dois processos foram soltos à mão.
+
+*In the v0.9.7-16 Builder battery, still without the fix, 2 of the 400 launches in a row hung with the same stack, and ending the process from outside did not work on the one where it was tried. Both processes were released by hand.*
+
+Em aberto: uma vez, com a correção, a Remastered não fechou em 8 s depois de trocar de renderizador duas vezes e foi encerrada pelo teste, sem pilha. O log mostra que a saída já tinha sido esvaziada. Não se repetiu: 72 aberturas curtas com a correção e 72 sem ela, 8 em paralelo na RTX 5080, sem troca de renderizador, fecharam em menos de 8 s. A versão sem a correção já levou 4,1 s para fechar com o PC ocupado, então pode ter sido só lentidão; a causa não foi confirmada.
+
+*Open: once, with the fix, the Remastered did not close within 8 s after switching renderer twice and was ended by the test, with no stack. The log shows the output had already been flushed. It did not happen again: 72 short launches with the fix and 72 without it, 8 in parallel on the RTX 5080, with no renderer switch, closed in under 8 s. The version without the fix once took 4.1 s to close on a busy PC, so it may have been just slowness; the cause was not confirmed.*
+
+O requisito de 60 FPS está em `docs/N9-PLANO.md`, seção 19. Não medido: a taxa dos filmes e as outras salas. O `bs-diff.exe`, ferramenta de desenvolvimento, travou 1 vez em 4.000 e não recebeu a correção.
+
+*The 60 FPS requirement is in `docs/N9-PLANO.md`, section 19. Not measured: the movie rate and the other rooms. `bs-diff.exe`, a development tool, hung once in 4,000 and did not get the fix.*
+
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
 - No ZIP da v0.9.7-5, a navegação com `--teclas` inseriu o caminho no campo do disco e chegou à tela de componentes com `cdi = ok` em seis casos: GDI americano e japonês, CUE/BIN americano, CDI americano e CHD americano e japonês.

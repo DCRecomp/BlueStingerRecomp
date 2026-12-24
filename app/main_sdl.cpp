@@ -3269,7 +3269,7 @@ int mainWindow(Args& a) {
 
 } // namespace
 
-int main(int, char**) {
+static int runMain() {
     // N8.8: o esvaziamento final da stdout pelo CRT nao e confiavel neste processo: num processo curto (--version, ~12 ms)
     // o exit roda os atexit e 1 a 14% das vezes o que estava no buffer se perde, com codigo 0 (corrida com a inicializacao
     // das threads do sistema, sem causa exata dentro do ucrtbase; 0 de 600 com alguns ms a mais; medido desde a Preview do
@@ -3384,4 +3384,10 @@ int main(int, char**) {
         if (!a.headless) nativeBox(e.what(), bs::platform::BoxKind::Error);
         return 1;
     }
+}
+
+int main(int, char**) {
+    const int code = runMain();
+    bs::platform::finish_process(code);  // nao volta no Windows
+    return code;
 }

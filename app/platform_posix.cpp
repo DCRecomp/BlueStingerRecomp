@@ -121,5 +121,6 @@ void log_runtime_failures() {}
 void set_failure_vblank(uint64_t) {}
 void watch_this_thread(Watched) {}
 void log_watched_thread(Watched) {}
+void finish_process(int) {}
 
 } // namespace bs::platform

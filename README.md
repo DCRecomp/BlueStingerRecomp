@@ -78,6 +78,7 @@ to N11.*
 | N9.5 | Água remasterizada / Remastered water | 🟡 só o cais; faltam outras áreas / docks only; other areas pending |
 | N9.6 | Texturas HD, antialiasing e pós-processamento / HD textures, antialiasing and post-processing | 🟡 publicado na v0.9.7-6, falta conferência visual / released in v0.9.7-6, visual review pending |
 | N9.7 | Estabilização final / Final stabilization | ⬜ |
+| N9.7 (60 FPS) | 60 imagens distintas por segundo, com opção nas duas edições / 60 distinct images per second, with an option in both editions | ⬜ obrigatório para a 1.0; hoje o jogo desenha 30 / required for 1.0; the game draws 30 today |
 
 O suporte a Linux (N9-L) segue em paralelo: os passos L0 a L5 já foram publicados.
 

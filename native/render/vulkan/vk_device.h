@@ -215,7 +215,7 @@ public:
                                   std::vector<uint32_t>& out) = 0;
 };
 
-int vulkan_live_objects();  // objetos Vulkan criados e nao destruidos (0 depois de destruir o dispositivo)
+int vulkan_live_objects();  // objetos Vulkan criados e nao destruidos (0 depois de destruir o dispositivo; sem a instancia, que e do processo)
 
 // Um dispositivo por processo, compartilhado pelo renderizador (thread do jogo) e pela apresentacao (janela): a imagem
 // na resolucao interna nunca sai da GPU. vulkan_shared_configure antes do primeiro vulkan_shared (as extensoes da

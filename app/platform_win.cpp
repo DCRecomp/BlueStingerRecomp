@@ -8,6 +8,7 @@
 #pragma comment(lib, "ole32.lib")    // CoTaskMemFree
 // (o compilador portatil, Zig/MinGW, ignora o #pragma comment: as duas tambem vao no app/CMakeLists.txt)
 
+#include <process.h>  // _cexit
 #include <share.h>  // _SH_DENYNO (o MSVC o inclui por outro cabecalho; o MinGW nao)
 
 #include <atomic>
@@ -247,6 +248,14 @@ void log_watched_thread(Watched who) {
         std::fprintf(stderr, "  thread %s, amostra %d\n", who == Watched::Game ? "do jogo" : "da janela", sample + 1);
         for (int i = 0; i < n && i < (sample ? 8 : kFrames); ++i) print_address("  em ", pc[i]);
     }
+}
+
+void finish_process(int code) {
+    // ExitProcess mata as outras threads e so depois avisa as DLLs. Se uma thread do sistema morreu no meio de um InitOnce do
+    // combase, o destrutor ProcessToken dele espera esse InitOnce para sempre. _cexit faz a parte deste programa e volta.
+    _cexit();
+    std::fflush(nullptr);  // tambem o que os destrutores estaticos escreveram
+    TerminateProcess(GetCurrentProcess(), UINT(code));
 }
 
 void log_runtime_failures() {

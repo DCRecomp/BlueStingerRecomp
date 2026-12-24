@@ -744,3 +744,41 @@ moderna e gráfica, e widescreen."
   mantenedor.
 - **Restrições que já valem:** os filmes gerados não são distribuídos (seção 1.2); só modelos e ferramentas sem custo nem
   licença restritiva (regra de 2026-11-03); a sincronia e o passo lógico do fim dos filmes (seção 14.2).
+
+## 19. Requisito de 60 FPS nas duas edições (2026-12-24)
+
+Decisão do mantenedor, em 2026-12-24: "Todos devem rodar com 60FPS" e "Permite ligar nas duas". Passa a ser critério da
+1.0, antes do gate de campanha (seção 14), dentro do N9.7.
+
+*Maintainer decision, 2026-12-24: every edition must run at 60 FPS, and it can be turned on in both. It becomes a 1.0 criterion, before the playthrough gate (section 14), within N9.7.*
+
+**O que conta:** 60 imagens diferentes por segundo na tela, na velocidade correta do jogo. Repetir quadro, mudar o contador
+ou acelerar o jogo não conta. Os filmes ficam na taxa original. Acima de 60 (120 a 240) fica fora por enquanto.
+
+*What counts: 60 different images per second on screen, at the correct game speed. Repeating frames, changing the counter or speeding up the game does not count. Movies keep their original rate. Above 60 (120 to 240) is out of scope for now.*
+
+**Hoje:** o jogo desenha 30 imagens por segundo, uma a cada dois campos, e a janela apresenta 60 repetindo cada uma (medidas
+no `STATUS.md`, 2026-12-24).
+
+*Today: the game draws 30 images per second, one every two fields, and the window presents 60 by repeating each one (measurements in `STATUS.md`, 2026-12-24).*
+
+| Item | Regra / Rule |
+|---|---|
+| Opção / Option | nos menus das duas edições; ligada por padrão na Remastered, desligada na Original / in the menus of both editions; on by default in the Remastered, off in the Original |
+| Onde / Where | quadros intermediários só na apresentação; lógica, física, tempo, som, saves e a gravação da campanha (14.2) não mudam / in-between frames in presentation only; logic, physics, timing, sound, saves and the campaign recording (14.2) do not change |
+| Imagem deformada / Distorted image | corte de câmera, teletransporte, interface, partículas, transparência ou peça sem par: na dúvida, o quadro original / camera cut, teleport, HUD, particles, translucency or unpaired piece: when in doubt, the original frame |
+
+Ordem / Order:
+
+| Passo / Step | Entrega / Deliverable | Prova / Proof |
+|---|---|---|
+| F1 | a thread do jogo deixa de esperar a GPU / the game thread stops waiting for the GPU | imagens e estado final idênticos; tempo por quadro / identical images and final state; frame time |
+| F2 | captura de desenhos consecutivos e taxa de peças que casam entre eles; escolha entre mover as peças e interpolar a imagem / capture of consecutive draws and piece pairing rate; choice between moving pieces and interpolating the image | taxa por cena, leve e pesada / rate per scene, light and heavy |
+| F3 | o quadro intermediário na apresentação, com os recuos da tabela acima / the in-between frame in presentation, with the fallbacks above | capturas de cortes, interface, partículas e transparências / captures of cuts, HUD, particles and translucency |
+| F4 | opção nos menus e bateria nas duas edições / menu option and battery in both editions | mediana, 95% e 99% do tempo por quadro; imagens distintas por segundo; duração igual com 30 e 60; estado final idêntico com a opção ligada e desligada; atraso extra do controle; placa e resolução / median, 95% and 99% frame time; distinct images per second; same duration at 30 and 60; identical final state with the option on and off; added input delay; GPU and resolution |
+
+**Riscos:** o desenho chega à IR já projetado e sem identidade dos objetos; o quadro intermediário exige esperar o desenho
+seguinte (cerca de 33 ms de atraso, estimado); o custo de GPU pode dobrar. A configuração mínima sai das medições: nada é
+prometido para um PC não medido.
+
+*Risks: draws reach the IR already projected and without object identity; an in-between frame requires waiting for the next draw (about 33 ms of delay, estimated); GPU cost may double. The minimum configuration comes from measurements: nothing is promised for a PC that was not measured.*
