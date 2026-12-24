@@ -426,6 +426,44 @@ BS_TEST(graphics_remastered_best_defaults) {
     BS_CHECK(st::to_toml(st::GraphicsSettings{}).find("[padroes]") == std::string::npos);
 }
 
+// Relato 227097: os padroes leves da GPU integrada (uma vez, so por cima dos padroes) e as marcas depois de restaurar
+BS_TEST(graphics_integrated_light_defaults) {
+    st::GraphicsSettings base;
+    base.window = st::WindowMode::Fullscreen, base.vsync = false;
+    const st::GraphicsSettings best = st::remastered_best(base);
+    BS_CHECK(st::integrated_defaults_due(best));
+    st::GraphicsSettings light = st::light_graphics(best);
+    BS_CHECK(st::internal_height(light) == 720 && !light.ssao && light.vulkan);
+    // so o que pesa sai
+    st::GraphicsSettings back = light;
+    back.resolution = best.resolution, back.ssao = true;
+    BS_CHECK(back == best && st::light_graphics(light) == light);
+    // nunca aumenta a resolucao escolhida
+    st::GraphicsSettings low = best;
+    low.resolution = st::Resolution::Original;
+    BS_CHECK(st::internal_height(st::light_graphics(low)) == 480);
+    low.resolution = st::Resolution::P720, low.scale_pct = 200;
+    BS_CHECK(st::internal_height(st::light_graphics(low)) == 720);
+    // a escolha do jogador e a marca ja gravada nao recebem os padroes leves; a janela e o V-Sync nao contam como escolha
+    st::GraphicsSettings mine = best;
+    mine.shadows = st::Shadows::Original;
+    BS_CHECK(!st::integrated_defaults_due(mine) && !st::integrated_defaults_due(st::GraphicsSettings{}));
+    mine = best, mine.aspect = st::Aspect::Original4x3;
+    BS_CHECK(!st::integrated_defaults_due(mine));
+    mine = best, mine.integrated_defaults = st::kIntegratedDefaults;
+    BS_CHECK(!st::integrated_defaults_due(mine));
+    // a marca vai e volta pelo arquivo
+    light.integrated_defaults = st::kIntegratedDefaults;
+    BS_CHECK(st::from_toml(st::to_toml(light)) == light);
+    // "Restaurar padroes": as opcoes voltam ao original e as marcas ficam, entao a proxima abertura nao muda o arquivo
+    st::GraphicsSettings restored;
+    st::keep_marks(restored, light);
+    const st::GraphicsSettings read = st::from_toml(st::to_toml(restored));
+    BS_CHECK(read.remaster_defaults == st::kRemasterDefaults && read.aa_defaults == st::kAntialiasingDefaults &&
+             read.integrated_defaults == st::kIntegratedDefaults);
+    BS_CHECK(st::classify(read) == st::Preset::Original && !st::antialiasing_migration_due(st::to_toml(restored)));
+}
+
 // N9.8 (D2 b, mantenedor 2026-11-14): a migracao unica do antialiasing
 BS_TEST(graphics_antialiasing_migration_d2) {
     // os padroes novos da Remastered ja trazem a area e a marca

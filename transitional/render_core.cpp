@@ -502,6 +502,7 @@ bool Renderer::vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, st
     const bool injected = g_fault == Fault::Device || g_fault == Fault::DeviceOnce || g_fault == Fault::DeviceAgain;
     if (g_fault == Fault::Device) g_fault = Fault::DeviceAgain;
     else if (injected) g_fault = Fault::None;
+    const double gpu0 = vk_->stats().gpu_ms_total;  // o dispositivo e o mesmo entre renderizadores: so a diferenca e deste
     const auto t0 = std::chrono::steady_clock::now();
     const bool submitted = !injected && vk_->submit(*cl).ok();
     const auto t1        = std::chrono::steady_clock::now();
@@ -529,7 +530,8 @@ bool Renderer::vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, st
     if (ok) {
         ++st.vk_frames;
         st.vk_fragment_retries = vk_->stats().fragment_retries, st.vk_negative_depth = vk_->stats().negative_depth_frames;
-        st.vk_gpu_ms_total = vk_->stats().gpu_ms_total, st.vk_gpu_ms_max = vk_->stats().gpu_ms_max;
+        st.vk_gpu_ms_total += vk_->stats().gpu_ms_total - gpu0;
+        st.vk_gpu_ms_max = std::max(st.vk_gpu_ms_max, vk_->stats().gpu_ms_total - gpu0);
         st.vk_max_layers   = vk_->stats().max_layers;
         st.vk_ao_frames    = vk_->stats().ao_frames;  // N9.6 fase 1
         st.vk_ao_half_frames = vk_->stats().ao_half_frames;

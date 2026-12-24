@@ -45,7 +45,7 @@ ROTAS = {"load": ("passo_load_slot1.txt", True, 4700), "heliporto": ("passo_heli
 TRECHOS = {"corredor": ("load", 3600, 4700), "cais": ("heliporto", 29340, 31320), "exterior": ("heliporto", 43560, 55980),
            "combate": ("combate", 46000, 52000), "mar": ("cgate", 30500, 34300)}
 CONFIGS = ["4:3@480", "16:9@480", "4:3@1080", "16:9@1080", "4:3@1440", "16:9@1440", "4:3@2160", "16:9@2160"]
-RES = {480: "original", 1080: "1080p", 1440: "1440p", 2160: "2160p"}
+RES = {480: "original", 720: "720p", 1080: "1080p", 1440: "1440p", 2160: "2160p"}
 GRAFICOS = """preset = "personalizado"
 [imagem]
 resolucao = "{res}"

@@ -75,13 +75,18 @@ BS_TEST(relatorio_limite_do_ritmo) {
     BS_CHECK(says(one(40, 25, 3), "processor"));
     BS_CHECK(says(one(40, 25, 20), "graphics card"));
     BS_CHECK(rp::performance_summary({one(60, 1, 1, true)}, 59.94).find("no data") != std::string::npos);
+    // a velocidade do processador: a menor e a maior do trecho; sem medida, sem linha
+    rp::Perf a = one(40, 25, 3), b = a;
+    BS_CHECK(rp::performance_summary({a}, 59.94).find("GHz") == std::string::npos);
+    a.cpuGhz = 4.5, b.cpuGhz = 1.5;  // exatos em binario: o SH-4 deixa a FPU arredondando para zero
+    BS_CHECK(rp::performance_summary({a, b}, 59.94).find("~1.5 a/to 4.5 GHz") != std::string::npos);
 }
 
 BS_TEST(relatorio_arquivos) {
     const fs::path d = folder("bs_relatorio_arquivos");
     rp::BlackBox   b;
     b.set_info("Disco / Disc: X\n"), b.set_gpu("GPU Y");
-    b.add(rp::Perf{1000, 60, 1, 60, 30, 30, 60, 480, 90, 60, false});
+    b.add(rp::Perf{1000, 60, 1, 60, 30, 30, 60, 480, 90, 60, false, 3.25});
     rp::Scene s;
     s.ms = 1000, s.vblank = 60, s.room = "DP3/R12.BIN", s.camera[1] = 2.5f, s.yaw = -5, s.scripted = true;
     b.add(s);
@@ -93,6 +98,7 @@ BS_TEST(relatorio_arquivos) {
     BS_CHECK(lines(file(d / "desempenho.tsv")) == 2 && lines(file(d / "cena.tsv")) == 2 && lines(file(d / "desenhos.tsv")) == 3);
     BS_CHECK(file(d / "cena.tsv").find("DP3/R12.BIN\t0.00\t2.50\t0.00\t0\t-5\t") != std::string::npos);
     BS_CHECK(file(d / "desenhos.tsv").find("00000ABC\t64\t32\t2\t9\t1\t2\t3\t4\t5\t6\n") != std::string::npos);
+    BS_CHECK(file(d / "desempenho.tsv").find("\t60.0\t3.25\n") != std::string::npos);
     size_t images = 0;
     for (const auto& e : fs::directory_iterator(d / "quadros")) {
         ++images;

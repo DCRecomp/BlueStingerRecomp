@@ -26,6 +26,7 @@ namespace bs::native::render {
 
 struct VulkanStats {
     std::string device;
+    bool        integrated = false;  // GPU integrada ao processador (memoria e energia divididas com ele)
     uint64_t    frames = 0, triangles = 0, culled = 0, nonfinite_depth = 0, batches = 0, pipelines = 0;
     uint64_t    fragments = 0, fragment_retries = 0, uploads = 0;
     // N8.7: realocacoes do buffer de triangulos e regravacoes dos descritores do quadro (cada realocacao regrava: o

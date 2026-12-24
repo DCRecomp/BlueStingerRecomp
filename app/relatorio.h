@@ -30,6 +30,7 @@ struct Perf {  // um intervalo de ~1 s
     uint64_t fields = 0, renders = 0, gpuRenders = 0, shown = 0;  // no intervalo
     double   workMs = 0, gpuMs = 0, presentMs = 0;                // somas do intervalo
     bool     paused = false;
+    double   cpuGhz = 0;  // velocidade aproximada do processador (velocidade_cpu.h); 0 = sem medida
 };
 
 struct Scene {

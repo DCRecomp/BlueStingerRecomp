@@ -28,6 +28,7 @@
 #include "window_present.h"
 #include "cpu/time_hooks.h"  // kFieldRateNum/Den
 #include "lentidao.h"
+#include "velocidade_cpu.h"
 #include "settings_menu.h"
 #include "cursor_policy.h"
 #include "travamento.h"
@@ -1067,6 +1068,7 @@ public:
         bs::Preferences d = persisted_;
         d.audio           = applied_.audio;
         d.graphics        = applied_.graphics;
+        st::keep_marks(d.graphics, persisted_.graphics);  // "Restaurar padroes" zera as marcas do menu
         d.graphics.window = confirmed_.window, d.graphics.window_w = confirmed_.window_w, d.graphics.window_h = confirmed_.window_h;
         d.graphics.resolution = confirmed_.resolution, d.graphics.scale_pct = confirmed_.scale_pct;
         if (renderOverride_) d.graphics.vulkan = persisted_.graphics.vulkan;
@@ -1944,6 +1946,30 @@ private:
     }
 };
 
+// O que a maquina faz com a velocidade (energia, temperatura), para o log e o relatorio do F5
+struct MachineState {
+    bool   integrated = false;       // GPU integrada
+    double cpuGhz = 0, cpuBest = 0;  // agora e a maior desta execucao
+
+    void measure() { cpuGhz = bs::measure_cpu_ghz(), cpuBest = (std::max)(cpuBest, cpuGhz); }
+    std::string text() const {
+        int         percent = -1;
+        const char* power   = "energia desconhecida / unknown power";
+        switch (SDL_GetPowerInfo(nullptr, &percent)) {
+        case SDL_POWERSTATE_ON_BATTERY: power = "na bateria / on battery"; break;
+        case SDL_POWERSTATE_NO_BATTERY: power = "sem bateria / no battery"; break;
+        case SDL_POWERSTATE_CHARGING:
+        case SDL_POWERSTATE_CHARGED: power = "na tomada / plugged in"; break;
+        default: break;
+        }
+        char b[240];
+        std::snprintf(b, sizeof b, "GPU %s, %s%s, processador / processor ~%.1f GHz (maximo / highest %.1f)",
+                      integrated ? "integrada / integrated" : "dedicada ou desconhecida / discrete or unknown", power,
+                      percent >= 0 ? (" " + std::to_string(percent) + "%").c_str() : "", cpuGhz, cpuBest);
+        return b;
+    }
+} g_machine;
+
 // Uma linha `[lento]` por trecho abaixo do ritmo: o trabalho por campo ja inclui a espera pela GPU, entao a diferenca entre os
 // dois diz se o limite e o processador ou a placa de video. As opcoes em uso vao junto (o log so tinha as mudancas).
 void logSlow(const bs::GameHost& host, bs::SlowDetector& slow, uint64_t shown, double presentMs, const bs::GameFrame& frame,
@@ -1962,6 +1988,7 @@ void logSlow(const bs::GameHost& host, bs::SlowDetector& slow, uint64_t shown, d
     std::fprintf(stderr, "[lento] em uso: %s, janela %dx%d (%s), imagem %ux%u, vsync %d; processador: %d threads\n",
                  g.vulkan ? "Vulkan" : "software", ow, oh, presenter, frame.hiresSeq ? frame.hiresWidth : frame.width,
                  frame.hiresSeq ? frame.hiresHeight : frame.height, g.vsync, SDL_GetNumLogicalCPUCores());
+    std::fprintf(stderr, "[lento] maquina: %s\n", g_machine.text().c_str());
     if (!g.vulkan) return;  // o software desenha como o original: as opcoes abaixo nao valem
     std::fprintf(stderr, "[lento] opcoes: %s\n", optionsText(g).c_str());
 }
@@ -1972,7 +1999,7 @@ std::string reportInfo(const std::string& machine, const bs::Preferences& p, boo
     const auto&        g = p.graphics;
     std::ostringstream o;
     o << "Disco / Disc: " << bs::kJogoIdentidade << "\nSistema / System: " << machine << ", " << SDL_GetNumLogicalCPUCores() << " threads, "
-      << SDL_GetSystemRAM() << " MB\nRenderizador / Renderer: " << (g.vulkan ? "Vulkan" : "software") << " (" << presenter << ")\nImagem / Image: "
+      << SDL_GetSystemRAM() << " MB\nMaquina / Machine: " << g_machine.text() << "\nRenderizador / Renderer: " << (g.vulkan ? "Vulkan" : "software") << " (" << presenter << ")\nImagem / Image: "
       << (wide ? "16:9" : "4:3") << ", " << (frame.hiresSeq ? frame.hiresWidth : frame.width) << 'x'
       << (frame.hiresSeq ? frame.hiresHeight : frame.height) << ", janela / window " << ow << 'x' << oh
       << (fullscreen ? " (tela cheia / fullscreen)" : "") << ", vsync " << int(g.vsync) << "\nOpcoes / Options: " << optionsText(g)
@@ -2243,12 +2270,13 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             const uint64_t now = SDL_GetTicks();
             const double seconds = (now - lastTitle) / 1000.0;
             lastTitle = now;
+            g_machine.measure();
             const bs::GameStats s = host.stats();
             const bs::SlowSample total{s.vblanks, s.overBudget, s.gpuRenders, shownTotal, s.workSumMs, s.gpuSumMs, presentTotalMs};
             if (total.vblank >= perfFrom.vblank && total.renders >= perfFrom.renders && total.workMs >= perfFrom.workMs)  // senao, o jogo recomecou
                 bugs.box.add(bs::report::Perf{now, s.vblanks, seconds, total.vblank - perfFrom.vblank, frame.renderCount - std::min(frame.renderCount, perfRenders),
                                               total.renders - perfFrom.renders, total.shown - perfFrom.shown, total.workMs - perfFrom.workMs,
-                                              total.gpuMs - perfFrom.gpuMs, total.presentMs - perfFrom.presentMs, host.paused()});
+                                              total.gpuMs - perfFrom.gpuMs, total.presentMs - perfFrom.presentMs, host.paused(), g_machine.cpuGhz});
             perfFrom = total, perfRenders = frame.renderCount;
             bugs.box.set_info(reportInfo(machine, menu.prefs(), wideW != 0, frame, ow, oh, (flags & SDL_WINDOW_FULLSCREEN) != 0, pres.p->name()));
             char t[240];
@@ -3067,7 +3095,32 @@ int mainWindow(Args& a) {
         const auto  dev = bs::native::render::vulkan_shared(&vkErr);  // o dispositivo do processo (o mesmo da janela)
         caps.vulkan     = dev != nullptr;
         if (dev) gpuMaxHeight = simulatedGpuLimit(dev->stats().max_internal_height);
+        g_machine.integrated = dev && dev->stats().integrated;
         if (!caps.vulkan) std::fprintf(stderr, "[menu] Vulkan indisponivel (%s): so o renderizador em software\n", vkErr.c_str());
+    }
+    // Relato 227097: a GPU integrada nao da conta dos padroes da Remastered. Uma vez, e so com o arquivo do jogo ainda igual a
+    // eles, os padroes ficam leves (st::light_graphics); a escolha do jogador e o arquivo escrito a mao nao mudam.
+    if (g_machine.integrated && editionProfile().edition == bs::native::edition::Edition::Remastered && !a.headless) {
+        std::string text;
+        if (st::integrated_defaults_due(persisted.graphics)) {
+            std::ifstream in(prefsDir / st::kGraphicsFile, std::ios::binary);
+            std::getline(in, text);
+        }
+        if (text.rfind(st::kGraphicsHeader, 0) == 0) {
+            const bool vulkan = persisted.graphics.vulkan;
+            persisted.graphics                     = st::light_graphics(persisted.graphics);
+            persisted.graphics.vulkan              = vulkan;  // o renderizador escolhido fica
+            persisted.graphics.integrated_defaults = st::kIntegratedDefaults;
+            const bool now        = prefs.graphics.vulkan;  // a linha de comando ja pode ter mudado
+            prefs.graphics        = persisted.graphics;
+            prefs.graphics.vulkan = now;
+            std::string err;
+            if (!st::write_graphics(prefsDir, persisted.graphics, &err)) std::fprintf(stderr, "[menu] %s\n", err.c_str());
+            std::fprintf(stderr, "[menu] Remastered: GPU integrada, padroes graficos leves (720p, sem SSAO; versao %u)\n",
+                         st::kIntegratedDefaults);
+        }
+        // a marca vai com a proxima gravacao do menu: quem escolher de proposito o mesmo que os padroes pesados fica com eles
+        persisted.graphics.integrated_defaults = prefs.graphics.integrated_defaults = st::kIntegratedDefaults;
     }
     caps.features.water = caps.vulkan && editionProfile().enhanced_water;
     caps.max_height = 480, caps.features.window_modes = true, caps.features.vsync = true;

@@ -905,6 +905,7 @@ private:
                 for (uint32_t q = 0; q < nq; ++q)
                     if ((qs[q].queueFlags & VK_QUEUE_GRAPHICS_BIT) && (qs[q].queueFlags & VK_QUEUE_COMPUTE_BIT)) {
                         phys_ = d, qfam_ = q, queueCount_ = qs[q].queueCount, st_.device = p.deviceName;
+                        st_.integrated = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
                         tsPeriod_ = qs[q].timestampValidBits ? p.limits.timestampPeriod : 0.f;
                         tsBits_   = qs[q].timestampValidBits;
                         st_.timestamps = tsPeriod_ > 0;

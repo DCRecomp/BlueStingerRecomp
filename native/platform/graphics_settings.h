@@ -82,6 +82,7 @@ struct GraphicsSettings {
     // N9.8 (D2, mantenedor 2026-11-14): a versao da migracao unica do antialiasing ja aplicada ([padroes] antialiasing; 0 =
     // nenhuma). Fora dos presets e da classificacao
     uint32_t   aa_defaults = 0;
+    uint32_t   integrated_defaults = 0;  // [padroes] integrada: os padroes leves da GPU integrada ja aplicados
     bool       operator==(const GraphicsSettings&) const = default;
 };
 
@@ -131,6 +132,16 @@ GraphicsSettings remastered_best(const GraphicsSettings& base);
 // vale na execucao) nunca mudam o arquivo.
 inline constexpr uint32_t kAntialiasingDefaults = 1;
 bool antialiasing_migration_due(const std::string& text);
+// Relato 227097 (Radeon 780M; plano do N9.12, item 3): numa GPU integrada os padroes da Remastered (1440p, SSAO alto) passam
+// do tempo de um quadro 3D e o jogo inteiro fica lento. light_graphics tira so o que pesa: 720p no maximo, sem SSAO, com o
+// Vulkan (o software gasta varias vezes mais processador); o resto da escolha fica. Com a GPU integrada, a Remastered troca
+// os padroes por eles uma vez, so quando ainda sao os padroes (integrated_defaults_due): a escolha do jogador nunca muda.
+inline constexpr uint32_t kIntegratedDefaults = 1;
+GraphicsSettings light_graphics(const GraphicsSettings& s);
+bool             integrated_defaults_due(const GraphicsSettings& s);
+// As marcas dos padroes ja aplicados: "Restaurar padroes" nao as apaga (sem elas, a proxima abertura traria os padroes
+// da Remastered de volta por cima do que o jogador restaurou).
+void keep_marks(GraphicsSettings& to, const GraphicsSettings& from);
 // O texto que o menu grava no comeco do arquivo (to_toml): distingue um graficos.toml gravado pelo jogo de um escrito a mao
 inline constexpr const char* kGraphicsHeader = "# Blue Stinger Native PC: configuracoes graficas";
 Preset           classify(const GraphicsSettings& s);  // qual preset a configuracao e (ou Custom)

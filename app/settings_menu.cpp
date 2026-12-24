@@ -150,6 +150,10 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
     const st::Features& f = caps_.features;
     auto onoff = [this](bool b) { return std::string(b ? L("ligado", "on") : L("desligado", "off")); };
     auto soon  = [this](bool have, std::string v) { return have ? v : v + L(" (em breve)", " (coming soon)"); };
+    // relato 227097: com o software, estas opcoes nao mudam nada na imagem nem na velocidade
+    auto vkOnly = [&](bool have, std::string v) {
+        return !have || prefs_.graphics.vulkan ? soon(have, std::move(v)) : v + L(" (só com Vulkan)", " (Vulkan only)");
+    };
     auto camera_label = [this](st::CameraMode m) {
         return std::string(m == st::CameraMode::Original ? "Original Dreamcast" : L("Câmera Livre", "Free Camera"));
     };
@@ -178,7 +182,7 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
         const char* res[] = {"original (640x480)", "720p", "1080p", "1440p", "4K"};
         const char* win[] = {L("janela", "windowed"), L("tela cheia", "fullscreen"), L("sem bordas", "borderless")};
         const char* flt[] = {"original", "bilinear", L("anisotrópica", "anisotropic")};
-        e.push_back({L("Renderizador", "Renderer"), g.vulkan ? "Vulkan" : L("software (original)", "software (original)"), caps_.vulkan,
+        e.push_back({L("Renderizador", "Renderer"), g.vulkan ? "Vulkan" : L("software (processador, mais lento)", "software (CPU, slower)"), caps_.vulkan,
                      [](Preferences& p, int) { p.graphics.vulkan = !p.graphics.vulkan; }});
         // A "Predefinicao" saiu do menu (2026-10-23): com as opcoes individuais ela so mostrava "Personalizado". Cada
         // opcao continua aqui e no graficos.toml.
@@ -227,23 +231,23 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
                          }});
         }
         e.push_back({"V-Sync", soon(f.vsync, onoff(g.vsync)), f.vsync, [](Preferences& p, int) { p.graphics.vsync = !p.graphics.vsync; }});
-        e.push_back({L("Filtragem de texturas", "Texture filtering"), soon(f.filtering, flt[size_t(g.filter)]), f.filtering,
+        e.push_back({L("Filtragem de texturas", "Texture filtering"), vkOnly(f.filtering, flt[size_t(g.filter)]), f.filtering && g.vulkan,
                      [](Preferences& p, int d) { p.graphics.filter = cycle(p.graphics.filter, d, 3); }});
         // N9.8 fase 8.3 (D8-4): a linha do MSAA (avaliado e nao feito) virou a do antialiasing: a reducao por area na
         // apresentacao e as bordas da cena 3D (o HUD e as telas do jogo fora), so na Remastered com o Vulkan
         const char* aa[] = {"original", L("redução por área", "area downscale"), L("área e bordas", "area and edges")};
-        e.push_back({"Antialiasing", soon(f.antialiasing, aa[size_t(g.antialiasing)]), f.antialiasing,
+        e.push_back({"Antialiasing", vkOnly(f.antialiasing, aa[size_t(g.antialiasing)]), f.antialiasing && g.vulkan,
                      [](Preferences& p, int d) { p.graphics.antialiasing = cycle(p.graphics.antialiasing, d, 3); }});
         // N9.6 fase 5: as sombras aprimoradas (fase 4: a borda suave dos volumes e as sombras de contato) e a luz das fontes
         // (fase 3), so na Remastered com o Vulkan (Features::shadows e ::lighting); sem o recurso, "em breve"
-        e.push_back({L("Sombras", "Shadows"), soon(f.shadows, g.shadows == st::Shadows::Original ? "original" : L("aprimoradas", "enhanced")),
-                     f.shadows, [](Preferences& p, int d) { p.graphics.shadows = cycle(p.graphics.shadows, d, 2); }});
-        e.push_back({L("Iluminação aprimorada", "Enhanced lighting"), soon(f.lighting, onoff(g.lighting)), f.lighting,
+        e.push_back({L("Sombras", "Shadows"), vkOnly(f.shadows, g.shadows == st::Shadows::Original ? "original" : L("aprimoradas", "enhanced")),
+                     f.shadows && g.vulkan, [](Preferences& p, int d) { p.graphics.shadows = cycle(p.graphics.shadows, d, 2); }});
+        e.push_back({L("Iluminação aprimorada", "Enhanced lighting"), vkOnly(f.lighting, onoff(g.lighting)), f.lighting && g.vulkan,
                      [](Preferences& p, int) { p.graphics.lighting = !p.graphics.lighting; }});
         const char* water[] = {"original", L("aprimorada", "enhanced"), L("alta", "high")};
-        e.push_back({L("Água", "Water"), soon(f.water, water[size_t(g.water)]), f.water,
+        e.push_back({L("Água", "Water"), vkOnly(f.water, water[size_t(g.water)]), f.water && g.vulkan,
                      [](Preferences& p, int d) { p.graphics.water = cycle(p.graphics.water, d, 3); }});
-        e.push_back({L("Texturas HD", "HD textures"), soon(f.hd_textures, onoff(g.hd_textures)), f.hd_textures,
+        e.push_back({L("Texturas HD", "HD textures"), vkOnly(f.hd_textures, onoff(g.hd_textures)), f.hd_textures && g.vulkan,
                      [](Preferences& p, int) { p.graphics.hd_textures = !p.graphics.hd_textures; }});
         if (profile_.hd_textures)
             e.push_back({L("Filmes", "Movies"), g.widescreen_movies ? "widescreen" : L("originais", "originals"), true,
@@ -252,6 +256,15 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
             const bool any = f.color || f.tonemap || f.sharpen || f.bloom || f.crt || f.post || f.shaders || f.ssao;
             sub(L("Efeitos de imagem", "Image effects"), Page::Effects, any, any ? std::string() : soon(false, ""));
         }
+        if (f.scaling && f.ssao)  // a Remastered com o Vulkan: um passo so para quem esta com o jogo lento
+            e.push_back({L("Gráficos leves (mais velocidade)", "Light graphics (more speed)"), "", !(st::light_graphics(g) == g), nullptr,
+                         [](SettingsMenu& m) {
+                             Preferences next = m.prefs_;
+                             next.graphics    = st::light_graphics(next.graphics);
+                             m.commit(next, 0);
+                             // como em "Restaurar padroes": o pedido ja e a confirmacao, e a janela nao muda
+                             if (m.pending_ == Pending::Display) m.pending_ = Pending::None;
+                         }});
         back(Page::Main);
         break;
     }
@@ -298,10 +311,10 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
         e.push_back({L("  Intensidade", "  Strength"), num(g.bloom_strength, 2), bl,
                      fstep([](Preferences& p) { return &p.graphics.bloom_strength; }, 0.1f, 0.f, 2.f)});
         // N9.6 fase 5: a oclusao ambiente (fase 1) e a qualidade dela, so na Remastered com o Vulkan (Features::ssao)
-        e.push_back({"SSAO", soon(f.ssao, onoff(g.ssao)), f.ssao, [](Preferences& p, int) { p.graphics.ssao = !p.graphics.ssao; }});
+        e.push_back({"SSAO", vkOnly(f.ssao, onoff(g.ssao)), f.ssao && g.vulkan, [](Preferences& p, int) { p.graphics.ssao = !p.graphics.ssao; }});
         {
             const char* q[] = {L("baixa", "low"), L("média", "medium"), L("alta", "high")};
-            e.push_back({L("  Qualidade", "  Quality"), q[size_t(g.ssao_quality)], f.ssao && g.ssao,
+            e.push_back({L("  Qualidade", "  Quality"), q[size_t(g.ssao_quality)], f.ssao && g.ssao && g.vulkan,
                          [](Preferences& p, int d) { p.graphics.ssao_quality = cycle(p.graphics.ssao_quality, d, 3); }});
         }
         {
