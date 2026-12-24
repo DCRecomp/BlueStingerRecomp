@@ -11,6 +11,7 @@
 #include "cpu/write_watch.h"
 #include "pvr/vram.h"
 #include "system/syscall_service.h"
+#include "memory/pass_effect.h"
 #include "memory/sh4_tmu.h"
 #include "mods/mod_api.h"
 #include "pvr/holly_intc.h"
@@ -389,12 +390,14 @@ void effectPass(Sh4Context* c, uint32_t mw, uint32_t adx) {
     const bool gdc      = sys_disc_state_hash() != gd0;
     const bool tmc      = sh4_tmu_state_hash() != tm0;  // p.ex. UNF aceso por leitura do TCNT
     const bool evDuring = epoch() != e0;
-    bool       effect   = net || w.hwWrites || w.hostWrites || w.sqFlushes || gdc || tmc;
-    if (g.mode == Mode::SkipNoEffectRamBlind) effect = w.hwWrites || w.hostWrites || w.sqFlushes || gdc || tmc;  // negativo
-    if (g.mode == Mode::SkipNoEffectSqBlind) effect = net || w.hwWrites || w.hostWrites || gdc || tmc;  // negativo
+    const PassEffect  fx{net, w.hwWrites, w.hostWrites, w.sqFlushes, gdc, tmc};
+    const EffectBlind blind = g.mode == Mode::SkipNoEffectRamBlind  ? EffectBlind::Ram  // negativos
+                              : g.mode == Mode::SkipNoEffectSqBlind ? EffectBlind::StoreQueue
+                                                                    : EffectBlind::None;
+    const bool        effect = pass_has_effect(fx, blind);
     if (!evDuring && !net && w.ramChanges) ++g_fx.transientOnly;  // so mudancas desfeitas na propria passada
     // efeito so pela descarga da store queue (o negativo pular6s so e sensivel se isto ocorrer)
-    g_fx.sqOnly += w.sqFlushes && !net && !w.hwWrites && !w.hostWrites && !gdc && !tmc;
+    g_fx.sqOnly += pass_effect_sq_only(fx);
     ++g_fx.passes;
     g_fx.kRam += net != 0, g_fx.kHw += w.hwWrites != 0, g_fx.kHost += w.hostWrites != 0, g_fx.kGd += gdc, g_fx.kSq += w.sqFlushes != 0, g_fx.kTmu += tmc;
     if (!evDuring) {

@@ -28,8 +28,8 @@
 "fechamento.violacoes.sdk" = 0
 "fronteira.direta" = 250
 "fronteira.indireta" = 17
-"fronteira.provedor.legado" = 262
-"fronteira.provedor.nativo" = 5
+"fronteira.provedor.legado" = 228
+"fronteira.provedor.nativo" = 39
 "fronteira.subsistema.arquivos" = 2
 "fronteira.subsistema.audio" = 17
 "fronteira.subsistema.controles" = 5
@@ -53,12 +53,12 @@
 "hw.subsistema.tempo" = 125
 "indireto.sdk_so_em_dado" = 1615
 "legado.subsistema.arquivos" = 2
-"legado.subsistema.audio" = 17
+"legado.subsistema.audio" = 7
 "legado.subsistema.controles" = 5
-"legado.subsistema.render" = 36
+"legado.subsistema.render" = 34
 "legado.subsistema.saves" = 2
-"legado.subsistema.sistema" = 53
-"legado.subsistema.tempo" = 24
+"legado.subsistema.sistema" = 43
+"legado.subsistema.tempo" = 19
 "pref.nao_resolvido.funcoes.desconhecida" = 5
 "pref.nao_resolvido.funcoes.jogo" = 0
 "pref.nao_resolvido.funcoes.sdk" = 320

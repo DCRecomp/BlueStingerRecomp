@@ -162,15 +162,15 @@ que não altera o resultado daquela execução.
 | D-N8-1 e plano-mestre | atendido |
 | N2c | atendido |
 | Providers nativos, sem opção legado necessária | atendido |
-| Nenhum GD-ROM/BIOS/Maple/AICA/PVR/Holly/TA/VRAM/SQ alcançável | **ressalva, seção 5.3** |
+| Nenhum GD-ROM/BIOS/Maple/AICA/PVR/Holly/TA/VRAM/SQ alcançável | **limite aceito pelo mantenedor em 2026-12-24, seção 5.3** / *limit accepted by the maintainer* |
 | Vulkan e software sobre a IR | atendido |
 | Controles, câmeras, menus, saves, filmes, áudio, legendas e pausa | atendido nas suítes; H9 aberto, **seção 5.1** |
 | Tempo e gravações antigas | atendido |
 | Determinismo e saves nas rotas | atendido |
 | Campanha completa reproduzível | **não aprovada**, transferida ao gate pós-N9 |
 | Builder/Recompiler, Preview e projeto editável; CDI só na conversão | atendido |
-| Mapa, imports, strings, hwscan e instrumentação | **atendido com ressalva, seção 6.1**: mapa, imports e strings concordam; o hwscan mede o código guest (seção 5.3) e os rótulos de provedor estão parados desde o N2a |
-| Regressões nível 3 e negativos | atendido por composição (seção 1); negativo E7 do `test_efeito` não exercitado na rota |
+| Mapa, imports, strings, hwscan e instrumentação | **atendido com ressalva, seção 6.1**: mapa, imports e strings concordam; o hwscan mede o código guest (seção 5.3) e os rótulos de provedor, parados desde o N2a, foram atualizados em 2026-12-24 (seção 5.5) |
+| Regressões nível 3 e negativos | atendido por composição (seção 1); negativo E7 provado por teste unitário em 2026-12-24 (seção 5.6) |
 | Revisão independente | atendido, seção 7 |
 | Núcleo sem fork | atendido |
 
@@ -193,11 +193,22 @@ D-K1(a), o Kamui recompilado continua escrevendo nos endereços do PVR, do TA e 
 escritas. `sh4_sq.cpp` (store queues da CPU) e `pvr_texture.cpp` (leitura do TCW e das texturas) seguem no produto. Tirar
 essa fronteira exige mudar o AOT, o que fica fora do N8.
 
+**2026-12-24: limite aceito pelo mantenedor.** A versão 1.0 pode continuar enviando as imagens para esses endereços de vídeo,
+porque quem as recebe é código nativo. O aceite vale só para eles, não para outras partes do legado (`docs/N8-PLANO.md` seção
+9.2).
+
+*2026-12-24: limit accepted by the maintainer. Version 1.0 may keep sending the images to those video addresses, because native code receives them. The acceptance covers only those addresses, not other parts of the legacy (`docs/N8-PLANO.md` section 9.2).*
+
 ### 5.4 Defeito do executor: limite de `n6_h`
 
 `tools/dev/regressao.ps1` limita a etapa `n6_h` a 3 h (`Max = 10800`), e ela leva 6,1 h (22.008 s). Uma regressão integral
 reprova por rc=124 mesmo sem falha. **Corrigir antes de uma futura regressão integral**, ajustando o limite do executor sem
 reduzir casos nem enfraquecer os testes. Nesta rodada o defeito não foi corrigido.
+
+**Corrigido em 2026-12-24:** o limite passou a 9 h (32.400 s). Nenhum caso mudou. Uma regressão integral com o limite novo
+ainda não foi executada.
+
+*Fixed on 2026-12-24: the limit is now 9 h (32,400 s). No case changed. A full regression with the new limit has not been run yet.*
 
 ### 5.5 Outras
 
@@ -205,6 +216,23 @@ reduzir casos nem enfraquecer os testes. Nesta rodada o defeito não foi corrigi
 - Uma futura integral não deve repetir o que a identidade cobre; essa coluna só existe a partir de `84f7b63`.
 - `config/fronteiras_us.toml` não acompanhou a migração: 262 entradas ainda rotuladas "legado" e 5 "nativo", sem mudança desde
   o N2a (2026-10-15). É metadado da fronteira, sem efeito no produto. Não foi alterado neste fechamento.
+
+**Rótulos corrigidos em 2026-12-24:** são 39 "nativo" e 228 "legado". "Nativo" quer dizer que um slot substitui a função;
+"legado", que o corpo recompilado dela roda, no produto sobre os serviços nativos. As 6 funções da câmera livre têm slot, mas
+repassam ao corpo original, e levam `repasse = true`. O `bs-hwscan` agora compara os rótulos com os slots da configuração e
+reprova quando discordam; o caso negativo, com os rótulos antigos, está em `n0_fechamento`.
+
+*Labels fixed on 2026-12-24: 39 "nativo" (native) and 228 "legado" (legacy). Native means a slot replaces the function; legacy means its recompiled body runs, over native services in the product. The 6 free-camera functions have a slot but forward to the original body, so they carry `repasse = true`. `bs-hwscan` now compares the labels with the configured slots and fails when they disagree; the negative case, with the old labels, is in `n0_fechamento`.*
+
+### 5.6 Negativo E7 da store queue (2026-12-24)
+
+O E7 pede uma passada do servidor do CRI cujo único efeito seja descarregar a store queue. Isso não aparece na rota porque
+encher a fila já conta como escrita de hardware: só uma passada que descarrega o que outra encheu serve. O teste unitário
+`test_efeito_sq` monta essa passada com a store queue de verdade: o detector completo vê o efeito, o cego a ela não vê, e o
+detector que o produto usa não a trata como ociosa. A regra saiu do `cri_diag` para `runtime/memory/pass_effect.h`, e os dois
+usam a mesma. No jogo, o caso continua sem ocorrer, e o `test_efeito` continua informando isso.
+
+*E7 needs a CRI server pass whose only effect is flushing the store queue. It does not appear on the route because filling the queue already counts as a hardware write: only a pass that flushes what another one filled qualifies. The unit test `test_efeito_sq` builds that pass with the real store queue: the full detector sees the effect, the one blind to it does not, and the detector the product uses does not treat it as idle. The rule moved from `cri_diag` to `runtime/memory/pass_effect.h`, and both use it. In the game the case still does not occur, and `test_efeito` still reports so.*
 
 ## 6. Auditoria, Builder, Preview e rollbacks
 

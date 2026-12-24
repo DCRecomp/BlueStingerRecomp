@@ -1,7 +1,8 @@
 # Fronteira declarada entre o jogo e o SDK/hardware (N0, docs/N0-RELATORIO.md).
 # Gerada por bs-hwscan --fronteira-gerar; conferida por bs-hwscan --fronteira (teste
 # n0_fechamento). Uma chamada do jogo para fora desta lista e uma violacao.
-# provedor: "legado" (runtime atual) ou "nativo" (subsistema N1-N9 ja migrado).
+# provedor: "nativo" (um slot do config troca a funcao) ou "legado" (o corpo recompilado roda;
+# no produto, sobre os servicos nativos). repasse: o slot so observa ou ajusta e chama o corpo.
 
 [[fronteira]]
 endereco = 0x8C010332
@@ -297,7 +298,7 @@ endereco = 0x8C08BDEC
 tipo = "direta"
 familia = "cri"
 subsistemas = ["tempo"]
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -305,7 +306,7 @@ endereco = 0x8C08C074
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -313,7 +314,7 @@ endereco = 0x8C08C07A
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -321,7 +322,7 @@ endereco = 0x8C08C112
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -329,7 +330,7 @@ endereco = 0x8C08C1FC
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 2
 
 [[fronteira]]
@@ -337,7 +338,7 @@ endereco = 0x8C08C636
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -345,7 +346,7 @@ endereco = 0x8C08C696
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 4
 
 [[fronteira]]
@@ -353,7 +354,7 @@ endereco = 0x8C08C818
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -361,7 +362,7 @@ endereco = 0x8C08C8D4
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -369,7 +370,7 @@ endereco = 0x8C08CA34
 tipo = "direta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -631,7 +632,7 @@ endereco = 0x8C157FC4
 tipo = "direta"
 familia = "cri"
 subsistemas = ["tempo", "audio", "render", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 nome = "mwPlyCreateSofdec"
 chamadas = 1
 
@@ -640,7 +641,7 @@ endereco = 0x8C1580E4
 tipo = "indireta"
 familia = "cri"
 subsistemas = ["tempo", "audio", "render", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 observada = true
 
 [[fronteira]]
@@ -648,7 +649,7 @@ endereco = 0x8C15814A
 tipo = "indireta"
 familia = "cri"
 subsistemas = ["tempo", "audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 nome = "mwPlyStartFname"
 observada = true
 
@@ -657,7 +658,7 @@ endereco = 0x8C158250
 tipo = "indireta"
 familia = "cri"
 subsistemas = ["tempo", "audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 nome = "mwSfdStop"
 observada = true
 
@@ -666,7 +667,7 @@ endereco = 0x8C1582C0
 tipo = "indireta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 nome = "mwSfdGetStat"
 observada = true
 
@@ -684,7 +685,7 @@ endereco = 0x8C158D42
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -692,7 +693,7 @@ endereco = 0x8C158D92
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -700,7 +701,7 @@ endereco = 0x8C158DAE
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 2
 
 [[fronteira]]
@@ -725,7 +726,7 @@ endereco = 0x8C158FC4
 tipo = "direta"
 familia = "cri"
 subsistemas = ["audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 nome = "PlyCreateWav"
 chamadas = 1
 
@@ -734,7 +735,7 @@ endereco = 0x8C159134
 tipo = "indireta"
 familia = "cri"
 subsistemas = ["audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 nome = "PlyWavDestroy"
 observada = true
 
@@ -743,7 +744,7 @@ endereco = 0x8C1591C8
 tipo = "indireta"
 familia = "cri"
 subsistemas = ["audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 nome = "PlyWavStartFname"
 observada = true
 
@@ -752,7 +753,7 @@ endereco = 0x8C1592A0
 tipo = "indireta"
 familia = "cri"
 subsistemas = ["audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 nome = "PlyWavStop"
 observada = true
 
@@ -761,7 +762,7 @@ endereco = 0x8C159340
 tipo = "indireta"
 familia = "cri"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 nome = "PlyWavGetStat"
 observada = true
 
@@ -835,7 +836,7 @@ endereco = 0x8C15C668
 tipo = "indireta"
 familia = "shinobi"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 observada = true
 
 [[fronteira]]
@@ -877,7 +878,7 @@ endereco = 0x8C15D534
 tipo = "direta"
 familia = "shinobi"
 subsistemas = ["audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -941,7 +942,7 @@ endereco = 0x8C15DBAC
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -949,7 +950,7 @@ endereco = 0x8C15DC40
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -957,7 +958,7 @@ endereco = 0x8C15DCC0
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 5
 
 [[fronteira]]
@@ -965,7 +966,7 @@ endereco = 0x8C15DD40
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 1
 
 [[fronteira]]
@@ -982,7 +983,7 @@ endereco = 0x8C15DF44
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = ["audio", "sistema"]
-provedor = "legado"
+provedor = "nativo"
 chamadas = 2
 
 [[fronteira]]
@@ -998,7 +999,7 @@ endereco = 0x8C15E088
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 2
 
 [[fronteira]]
@@ -1006,7 +1007,7 @@ endereco = 0x8C15E11C
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 4
 observada = true
 
@@ -1015,7 +1016,7 @@ endereco = 0x8C15E19C
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 4
 observada = true
 
@@ -1024,7 +1025,7 @@ endereco = 0x8C15E208
 tipo = "direta"
 familia = "desconhecida"
 subsistemas = []
-provedor = "legado"
+provedor = "nativo"
 chamadas = 2
 
 [[fronteira]]
@@ -1835,6 +1836,7 @@ familia = "ninja"
 subsistemas = []
 provedor = "legado"
 chamadas = 25
+repasse = true
 
 [[fronteira]]
 endereco = 0x8C170DC8
@@ -1843,6 +1845,7 @@ familia = "ninja"
 subsistemas = []
 provedor = "legado"
 chamadas = 33
+repasse = true
 
 [[fronteira]]
 endereco = 0x8C170E64
@@ -1884,6 +1887,7 @@ subsistemas = []
 provedor = "legado"
 chamadas = 52
 observada = true
+repasse = true
 
 [[fronteira]]
 endereco = 0x8C17140C
@@ -2138,6 +2142,7 @@ familia = "desconhecida"
 subsistemas = []
 provedor = "legado"
 chamadas = 2
+repasse = true
 
 [[fronteira]]
 endereco = 0x8C174180
@@ -2146,6 +2151,7 @@ familia = "ninja"
 subsistemas = []
 provedor = "legado"
 chamadas = 1
+repasse = true
 
 [[fronteira]]
 endereco = 0x8C1741BC
@@ -2178,3 +2184,4 @@ familia = "desconhecida"
 subsistemas = []
 provedor = "legado"
 chamadas = 2
+repasse = true

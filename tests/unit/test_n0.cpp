@@ -237,6 +237,14 @@ BS_TEST(n0_boundary_toml_roundtrip_and_errors) {
     BS_CHECK(d.providers.at(Synthetic::X) == "nativo" && d.providers.at(Synthetic::B) == "legado");
     BS_CHECK(d.entries.at(Synthetic::B).subsystems == b.at(Synthetic::B).subsystems);
     BS_CHECK(d.entries.at(Synthetic::Y).kind == BoundaryKind::Indirect);
+    // N8: o rotulo acompanha os slots; o slot que so repassa fica "legado"
+    BS_CHECK(stale_providers(d, {Synthetic::X}).empty());
+    BS_CHECK(stale_providers(d, {}) == std::vector<uint32_t>{Synthetic::X});
+    BS_CHECK(stale_providers(d, {Synthetic::X, Synthetic::B}) == std::vector<uint32_t>{Synthetic::B});
+    const auto pass = parse_boundary(boundary_toml(b, prov, {Synthetic::B}));
+    BS_CHECK(pass.passthrough == std::set<uint32_t>{Synthetic::B});
+    BS_CHECK(stale_providers(pass, {Synthetic::X, Synthetic::B}).empty());
+    BS_CHECK(stale_providers(pass, {Synthetic::X}) == std::vector<uint32_t>{Synthetic::B});
     auto throws = [](const std::string& text) {
         try {
             parse_boundary(text);

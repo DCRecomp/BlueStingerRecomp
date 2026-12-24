@@ -330,8 +330,8 @@ int main(int argc, char** argv) {
             // entradas com provedor nativo: as fronteiras migradas ([native] slots no config)
             std::map<uint32_t, std::string> providers;
             for (const auto& [addr, e] : r->boundary)
-                if (r->cfg.native_slots.count(addr)) providers[addr] = "nativo";
-            writeText(boundaryOut, boundary_toml(r->boundary, providers));
+                if (r->cfg.native_slots.count(addr) && !declared.passthrough.count(addr)) providers[addr] = "nativo";
+            writeText(boundaryOut, boundary_toml(r->boundary, providers, declared.passthrough));
         }
         if (!metricsOut.empty()) writeText(metricsOut, metrics_toml(m));
 
@@ -351,6 +351,11 @@ int main(int argc, char** argv) {
         if (!boundaryIn.empty() && !closure.violations.empty()) {
             std::cout << "FECHAMENTO VIOLADO: ver fechamento.tsv\n";
             rc = 3;
+        }
+        if (!boundaryIn.empty()) {
+            const auto stale = stale_providers(declared, r->cfg.native_slots);
+            for (uint32_t a : stale) std::cout << "ROTULO DEFASADO: " << hex(a) << " (provedor x [native] slots)\n";
+            if (!stale.empty() && rc == 0) rc = 5;
         }
         if (!metricsBase.empty()) {
             const auto fails = ratchet(parse_metrics(readText(metricsBase)), m);

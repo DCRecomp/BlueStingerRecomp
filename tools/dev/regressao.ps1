@@ -90,9 +90,9 @@ $steps = @(
     # N5: o filme nativo no jogo (E001: conversao so dele, rotas legado x nativo, START medido)
     @{ N = "n5_e001";       T = "suite"; A = @("$repo\tools\dev\n5_e001.ps1"); Id = @("@comum") },
     # N8: produto nativo x validacao (test_n8_nativo) e a bateria H do N6: a validacao nos casos com o legado, o H4 em
-    # etapa propria e o H9 (tudo nativo, em tempo real) na Preview
+    # etapa propria e o H9 (tudo nativo, em tempo real) na Preview. O n6_h leva 6,1 h (22.008 s em 2026-11-01): limite de 9 h
     @{ N = "test_n8_nativo"; T = "suite"; A = @("$dist\test_n8_nativo.ps1"); Max = 10800; Id = @("@comum") },
-    @{ N = "n6_h";          T = "suite"; A = @("$repo\tools\dev\n6_h.ps1", "-Exe", "$repo\build\msvc-validacao\app\bluestinger.exe", "-ExeMods", "$repo\build\msvc-release-mods\app\bluestinger.exe", "-Data", "$repo\dist\BlueStinger-Preview\data", "-Build", "$repo\build\msvc-release", "-Casos", "H2,H3,H5,H6,H7,H8"); Max = 10800; Id = @("@comum") },
+    @{ N = "n6_h";          T = "suite"; A = @("$repo\tools\dev\n6_h.ps1", "-Exe", "$repo\build\msvc-validacao\app\bluestinger.exe", "-ExeMods", "$repo\build\msvc-release-mods\app\bluestinger.exe", "-Data", "$repo\dist\BlueStinger-Preview\data", "-Build", "$repo\build\msvc-release", "-Casos", "H2,H3,H5,H6,H7,H8"); Max = 32400; Id = @("@comum") },
     @{ N = "n6_h4";         T = "suite"; A = @("$repo\tools\dev\n6_h.ps1", "-Exe", "$repo\build\msvc-validacao\app\bluestinger.exe", "-Data", "$repo\dist\BlueStinger-Preview\data", "-Build", "$repo\build\msvc-release", "-Casos", "H4", "-Saida", "$env:TEMP\bs-n6-h4"); Id = @("@comum") },
     @{ N = "n6_h9";         T = "suite"; A = @("$repo\tools\dev\n6_h.ps1", "-Exe", "$repo\dist\BlueStinger-Preview\BlueStinger.exe", "-Casos", "H9", "-Saida", "$env:TEMP\bs-n6-h9"); Id = @("@comum") }
 )
