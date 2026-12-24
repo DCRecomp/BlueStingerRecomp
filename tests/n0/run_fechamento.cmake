@@ -1,6 +1,7 @@
 # N0: fechamento e catraca sobre o executavel real (teste n0_fechamento).
 #  1. bs-hwscan com a fronteira declarada e a linha de base: tem de passar (rc 0).
 #  2. caso negativo: a mesma fronteira sem uma entrada tem de falhar (rc 3).
+#  2b. caso negativo (N8): rotulos de provedor antigos tem de falhar (rc 5).
 #  3. caso negativo (N2a, A8): um modulo do runtime que volte a medir tempo pelo contador de
 #     ciclos sobe tempo.consumidores.ciclos e a catraca falha (rc 4).
 # Sem game-data/1ST_READ.BIN (bs-extract), imprime SKIP.
@@ -49,6 +50,16 @@ if(NOT rc2 EQUAL 3)
   message(FATAL_ERROR "caso negativo: fronteira sem uma entrada deveria violar o fechamento (rc=${rc2})\n${out2}${err2}")
 endif()
 message(STATUS "caso negativo: violacao detectada (rc=3)")
+
+# caso negativo do N8: um slot nativo com o rotulo antigo ("legado", o estado ate 2026-12-24) tem de ser apontado
+string(REPLACE "provedor = \"nativo\"" "provedor = \"legado\"" old "${text}")
+file(WRITE "${OUT}/fronteira_rotulo_antigo.toml" "${old}")
+execute_process(COMMAND "${HWSCAN}" "${cfgfile}" "${exe}" "${OUT}/negativo_rotulo" --fronteira "${OUT}/fronteira_rotulo_antigo.toml"
+                RESULT_VARIABLE rc4 OUTPUT_VARIABLE out4 ERROR_VARIABLE err4)
+if(NOT rc4 EQUAL 5 OR NOT out4 MATCHES "ROTULO DEFASADO")
+  message(FATAL_ERROR "caso negativo: rotulo de provedor antigo deveria ser apontado (rc=${rc4})\n${out4}${err4}")
+endif()
+message(STATUS "caso negativo: rotulo de provedor antigo detectado (rc=5)")
 
 # casos negativos do N2a: copia do runtime com uma leitura funcional de c->cycles num modulo
 # (Maple) e nos arquivos que tem leituras permitidas (poll central e entrada de compatibilidade):

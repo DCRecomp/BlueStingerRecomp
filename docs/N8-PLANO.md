@@ -237,7 +237,8 @@ N8.1 é a primeira alteração funcional. N8.0 abaixo só captura referências e
 - D-N8-1 resolvida e plano-mestre coerente com N10;
 - N2c: sem ciclos, `BS_POLL`, INTC ou periférico SH-4 temporal no produto;
 - todos os providers do produto nativos; nenhuma opção legado necessária;
-- nenhum GD-ROM/BIOS/Maple/AICA/PVR/Holly/TA/VRAM/SQ alcançável;
+- nenhum GD-ROM/BIOS/Maple/AICA/PVR/Holly/TA/VRAM/SQ alcançável, **com o limite aceito na seção 9.2**: os endereços de
+  vídeo que o jogo usa para enviar as imagens;
 - Vulkan e fallback software sobre IR nativa;
 - controles, câmeras, menus, saves antigos, SAVE/LOAD, filmes, áudio, legendas e pausa sem regressão;
 - tempo padrão/fallback e gravações antigas preservados sem ciclos;
@@ -312,6 +313,19 @@ deixaria a Remastered sem a prova.
   independente dos recursos gráficos;
 - nenhuma referência, comparador ou resultado histórico muda por causa desta decisão.
 
+### 9.2 Limite aceito: endereços de vídeo (mantenedor, 2026-12-24)
+
+**Pergunta:** "aceita que a versão 1.0 ainda envie as imagens para os endereços de vídeo do Dreamcast? Quem as recebe é
+código nativo, sem simular o aparelho." **Resposta:** "Sim, aceito".
+
+*Question: do you accept that version 1.0 still sends the images to the Dreamcast's video addresses? Native code receives them, without simulating the console. Answer: yes, accepted.*
+
+**Alcance:** vale só para as escritas do Kamui recompilado nos endereços do PVR, do TA e da VRAM (D-K1 a), inclusive as que
+passam pelas store queues a caminho deles, atendidas por serviços nativos. Não vale para nenhuma outra parte do legado, e
+nenhum simulador de hardware volta ao produto por causa dela. Com ela, a ressalva do critério 7.1 deixa de bloquear o N8.
+
+*Scope: it covers only the recompiled Kamui's writes to the PVR, TA and VRAM addresses (D-K1 a), including those that go through the store queues on their way there, handled by native services. It covers no other part of the legacy, and no hardware simulator returns to the product because of it. With it, the caveat on criterion 7.1 no longer blocks N8.*
+
 ## 10. Andamento
 
 | Subetapa | Situação |
@@ -324,4 +338,4 @@ deixaria a Remastered sem a prova.
 | N8.5 | **concluída em 2026-10-27** (`docs/N8-5-FILMES.md`): `--video legado` e o conversor YUV do TA fora do produto (erro explícito); Sofdec só com a init (AOT), entradas MW sempre nativas, 0 SFD; suítes da linha do tempo do Sofdec na validação; `test_gameplay` no filme nativo; 16/16 |
 | N8.6 | **concluída em 2026-10-27** (`docs/N8-6-AUDIO.md`): área de som nativa (`system/sound_bus`: RAM de som, controle e RTC com o contrato medido; fora dele erro explícito); modelo da AICA, `--audio legado` e `BS_AICA_*` só na validação; partida do DMA do G2 é erro no produto; 16/16. H4 com 3 falhas anteriores ao N8.6 (critério desatualizado desde o `e13a123`), sem alterar o critério |
 | N8.7 | **concluída em 2026-10-30** (`docs/N8-7-KAMUI.md` seção 23), com a fronteira guest no contrato do jogo (D-K1 a). Registro anterior: **em execução desde 2026-10-28; o corte do renderizador está feito e a fronteira guest fica** (`docs/N8-7-GRAFICOS.md` seção 5). AMD corrigida (descritor não reescrito no realloc de `tris_`, 0/90). Fog por tabela e volumes modificadores no software e no Vulkan: iguais em 32 bits, sombra conferida com o Flycast. Raster pelo TA, texels da VRAM e YUV só na validação; `Software` sobre a IR é o padrão. As 16 referências do N8.0 dão 16/16 com `BS_RENDER_SEM_FOG_VOLUMES=1`; o conjunto novo é `referencias_n87`. **Não concluído:** os registros PVR, o FIFO do TA, a VRAM e o decodificador de listas continuam no produto, e retirá-los exige a interceptação do Kamui (D-N8-2 b), uma decisão do mantenedor. Antes: bloqueada em 2026-10-28 por falta de fog/volumes e do software-IR |
-| N8.8 | **fechamento técnico em 2026-11-02, com ressalvas** (`docs/N8-8-FECHAMENTO.md`): regressão nível 3 pós-corte comprovada **por composição de execuções, não por uma bateria contínua** (decisão do mantenedor). Abertos: H9 (intermitente, não corrigido, não aprovado), campanha completa (obrigatória, adiada ao gate pós-N9), ressalva do critério 7.1 e D-K1(a), limite de 3 h de `n6_h` no executor. Registro anterior: suspensa em 2026-10-28, aguardando o N8.7, com a regressão parada na etapa das referências |
+| N8.8 | **fechamento técnico em 2026-11-02, com ressalvas** (`docs/N8-8-FECHAMENTO.md`): regressão nível 3 pós-corte comprovada **por composição de execuções, não por uma bateria contínua** (decisão do mantenedor). Abertos: H9 (intermitente, não corrigido, não aprovado), campanha completa (obrigatória, adiada ao gate pós-N9), ressalva do critério 7.1 e D-K1(a), limite de 3 h de `n6_h` no executor. **2026-12-24:** a ressalva do 7.1 virou limite aceito pelo mantenedor (seção 9.2); o limite do `n6_h`, os rótulos de fronteira e o negativo E7 foram resolvidos (`docs/N8-8-FECHAMENTO.md` seções 5.4 a 5.6). Seguem abertos o H9 e a campanha / *the 7.1 caveat became an accepted limit; the `n6_h` limit, the boundary labels and the E7 negative were resolved; H9 and the playthrough remain open*. Registro anterior: suspensa em 2026-10-28, aguardando o N8.7, com a regressão parada na etapa das referências |

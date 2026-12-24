@@ -175,7 +175,7 @@ if (-not $sqo.Success) {
     # store queue se comporte como o completo (pular6s = pular6), ja que nada os distingue aqui.
     $d6 = @("TN", "CL", "SL", "AUD", "Q") | Where-Object { -not (Same (Art $r.pular6 $_) (Art $r.pular6s $_)) }
     Check "E7 pular6s = pular6 quando nenhuma passada tem efeito so pela store queue" ($d6.Count -eq 0) "diferentes ou vazios: $($d6 -join ',')"
-    $script:skips += "E7 negativo da store queue NAO EXERCITADO nesta rota (passadas com descarga: $($sqo.Groups[1].Value), so ela: 0)"
+    $script:skips += "E7 negativo da store queue nao exercitado nesta rota; provado no teste unitario test_efeito_sq (passadas com descarga: $($sqo.Groups[1].Value), so ela: 0)"
 }
 $tnc = Art $r.ref "TNC"; $rem = $script:tncRemoved; $bad = $script:tncBad
 $x = AllSame $r.ref $r.pular6_tq @("IRQF", "CL", "SL", "AUD", "Q")

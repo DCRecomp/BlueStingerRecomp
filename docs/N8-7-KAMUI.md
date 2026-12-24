@@ -683,7 +683,8 @@ Divisão do passo 4 da seção 5 (eventos e DMA), cada parte com o padrão da se
   - `sh4_sq.cpp`: as store queues do SH-4 (semântica da CPU que o AOT usa), que entregam os blocos à área 4 nativa;
   - `pvr_texture.cpp`: a leitura do TCW e dos bytes das texturas para o renderizador nativo, sem modelo de hardware;
   - a fronteira guest continua no contrato do jogo (D-K1 a): o Kamui escreve nos endereços do PVR, do TA e da VRAM, e
-    os serviços nativos os atendem. Tirar essa fronteira exige mudar o AOT, o que está fora do N8.
+    os serviços nativos os atendem. Tirar essa fronteira exige mudar o AOT, o que está fora do N8. Limite aceito pelo
+    mantenedor em 2026-12-24 (`docs/N8-PLANO.md` seção 9.2) / *limit accepted by the maintainer on 2026-12-24*.
 - **Portão:** produto com 35 objetos e validação com 47. Todos os objetos do legado listados acima e os nomes antigos
   ficam proibidos no produto. Os serviços nativos e as entradas novas são obrigatórios.
 - **Testes gráficos:** `bs_render_tests` 74/0 nos três builds. Unitários: produto 329/0, validação e depuração 349/0.

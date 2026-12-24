@@ -50,6 +50,7 @@ add_executable(bs_unit_tests
   unit/test_n86_som.cpp   # N8.6: area de som sem AICA
   unit/test_text_geometry.cpp   # N9-L (L4): as mesmas regras de texto no Windows e no Linux
   unit/test_mods_case.cpp       # N9-L (L4, A11): mods com nomes em outra caixa
+  unit/test_efeito_sq.cpp       # N8 (E7): negativo da store queue
 )
 target_link_libraries(bs_unit_tests PRIVATE bs_translator bs_runtime bs_disc bs_app_core bs_hwscan bs_transitional miniz)
 target_compile_definitions(bs_unit_tests PRIVATE BS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

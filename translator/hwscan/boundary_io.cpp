@@ -25,12 +25,14 @@ Family familyByName(const std::string& n) {
 
 } // namespace
 
-std::string boundary_toml(const std::map<uint32_t, BoundaryEntry>& b, const std::map<uint32_t, std::string>& providers) {
+std::string boundary_toml(const std::map<uint32_t, BoundaryEntry>& b, const std::map<uint32_t, std::string>& providers,
+                          const std::set<uint32_t>& passthrough) {
     std::ostringstream o;
     o << "# Fronteira declarada entre o jogo e o SDK/hardware (N0, docs/N0-RELATORIO.md).\n"
          "# Gerada por bs-hwscan --fronteira-gerar; conferida por bs-hwscan --fronteira (teste\n"
          "# n0_fechamento). Uma chamada do jogo para fora desta lista e uma violacao.\n"
-         "# provedor: \"legado\" (runtime atual) ou \"nativo\" (subsistema N1-N9 ja migrado).\n";
+         "# provedor: \"nativo\" (um slot do config troca a funcao) ou \"legado\" (o corpo recompilado roda;\n"
+         "# no produto, sobre os servicos nativos). repasse: o slot so observa ou ajusta e chama o corpo.\n";
     for (const auto& [addr, e] : b) {
         const auto p = providers.find(addr);
         o << "\n[[fronteira]]\nendereco = " << hex(addr) << "\ntipo = \"" << boundary_kind_name(e.kind)
@@ -44,6 +46,7 @@ std::string boundary_toml(const std::map<uint32_t, BoundaryEntry>& b, const std:
         if (!e.name.empty()) o << "nome = \"" << e.name << "\"\n";
         if (e.callSites) o << "chamadas = " << e.callSites << "\n";
         if (e.observed) o << "observada = true\n";
+        if (passthrough.count(addr)) o << "repasse = true\n";
     }
     return o.str();
 }
@@ -78,10 +81,20 @@ DeclaredBoundary parse_boundary(const std::string& text) {
         const std::string prov = (*e)["provedor"].value_or(std::string("legado"));
         if (prov != "legado" && prov != "nativo") throw std::runtime_error("fronteira: provedor invalido em " + hex(be.address));
         if (d.entries.count(be.address)) throw std::runtime_error("fronteira: endereco repetido " + hex(be.address));
+        if ((*e)["repasse"].value_or(false)) d.passthrough.insert(be.address);
         d.providers[be.address] = prov;
         d.entries[be.address]   = be;
     }
     return d;
+}
+
+std::vector<uint32_t> stale_providers(const DeclaredBoundary& d, const std::set<uint32_t>& native_slots) {
+    std::vector<uint32_t> bad;
+    for (const auto& [addr, prov] : d.providers) {
+        const bool slot = native_slots.count(addr) != 0, pass = d.passthrough.count(addr) != 0;
+        if ((pass && !slot) || (prov == "nativo") != (slot && !pass)) bad.push_back(addr);
+    }
+    return bad;
 }
 
 DeclaredBoundary load_boundary(const std::filesystem::path& p) {
