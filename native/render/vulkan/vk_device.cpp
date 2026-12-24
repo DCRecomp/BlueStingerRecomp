@@ -120,6 +120,22 @@ uint32_t mip_levels(uint32_t w, uint32_t h) {
     return n;
 }
 
+// Uma instancia por conjunto de extensoes, criada no primeiro uso e nunca destruida. Destruir a instancia com o driver da
+// NVIDIA (621.47) as vezes derruba o processo: uma thread interna dele ainda comecando usa memoria ja liberada (STATUS.md,
+// 2026-12-24). Criar outro dispositivo (dispositivo perdido, testes) reaproveita a instancia. Nao conta em g_live.
+VkResult process_instance(const Fn& f, const VkInstanceCreateInfo& ici, const std::vector<std::string>& extensions, VkInstance* out) {
+    static std::mutex                                        mutex;
+    static std::map<std::vector<std::string>, VkInstance>* all = new std::map<std::vector<std::string>, VkInstance>;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (const auto it = all->find(extensions); it != all->end()) {
+        *out = it->second;
+        return VK_SUCCESS;
+    }
+    const VkResult r = f.vkCreateInstance(&ici, nullptr, out);
+    if (r == VK_SUCCESS) (*all)[extensions] = *out;
+    return r;
+}
+
 class VkDev final : public VulkanDevice, public VkBase, public SlotSource {
 public:
     ~VkDev() override { destroy(); }
@@ -135,8 +151,8 @@ public:
         for (const std::string& e : instanceExtensions) iext.push_back(e.c_str());
         ici.enabledExtensionCount = uint32_t(iext.size()), ici.ppEnabledExtensionNames = iext.data();
         surfaceExt_ = !iext.empty();
-        if (!ok(f_.vkCreateInstance(&ici, nullptr, &inst_), "vkCreateInstance", error)) return false;
-        ++g_live;
+        if (!ok(process_instance(f_, ici, instanceExtensions, &inst_), "vkCreateInstance", error)) return false;
+        lib_ = nullptr;  // a instancia usa a biblioteca ate o fim do processo
 #define LOADI(n) f_.n = reinterpret_cast<PFN_##n>(f_.gipa(inst_, #n));
         VK_IFUNCS(LOADI)
         VK_SFUNCS(LOADI)
@@ -2965,7 +2981,7 @@ private:
             f_.vkDestroyDevice(dev_, nullptr), --g_live;
             dev_ = VK_NULL_HANDLE;
         }
-        if (inst_) f_.vkDestroyInstance(inst_, nullptr), --g_live, inst_ = VK_NULL_HANDLE;
+        inst_ = VK_NULL_HANDLE;  // a instancia e do processo (process_instance)
 #ifdef _WIN32
         if (lib_) FreeLibrary(static_cast<HMODULE>(lib_));
 #else

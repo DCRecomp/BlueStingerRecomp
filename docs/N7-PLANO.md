@@ -685,6 +685,7 @@ borda coberta por triângulos diferentes difere pela cor inteira. O critério pa
 Ordem obrigatória: só depois de o Vulkan estar aprovado na resolução original. Cada opção tem o
 "Original" (Dreamcast) como referência, e nenhuma muda o ritmo do jogo. O FPS não depende da
 resolução: o ritmo continua o do relógio lógico. 60 FPS fixos ou FPS ilimitado dependem do N2.
+(Em 2026-12-24, os 60 FPS viraram requisito da 1.0, na apresentação: `N9-PLANO.md`, seção 19.)
 
 | Grupo | Opções | Notas de implementação |
 |---|---|---|
@@ -904,7 +905,8 @@ interno"). Decisões tomadas na implementação:
     gameplay).
   - Sem isso, 16:9 é 4:3 com barras e as legendas dentro da área do jogo.
   - O HUD é reposicionado só com dados confiáveis (`Features::aspect_wide`).
-- **60 FPS:** não. O ritmo é o do relógio lógico (N2).
+- **60 FPS:** não no N7. O ritmo é o do relógio lógico (N2). Requisito da 1.0 desde 2026-12-24, só na apresentação:
+  `N9-PLANO.md`, seção 19.
 
 Critérios a cumprir antes de qualquer opção acender no menu:
 - a imagem no modo fiel continua idêntica ao software, na resolução original;

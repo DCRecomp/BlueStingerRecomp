@@ -41,5 +41,9 @@ void set_failure_vblank(uint64_t vblank);
 enum class Watched : uint8_t { Game, Window };
 void watch_this_thread(Watched who = Watched::Game);
 void log_watched_thread(Watched who = Watched::Game);
+// Encerra o processo com `code`, so no fim do main. Os atexit e os destrutores estaticos rodam e a saida e esvaziada, como no
+// retorno do main. No Windows, o desligamento das DLLs do sistema fica de fora: ele trava para sempre em cerca de 1 a cada
+// 1000 encerramentos (STATUS.md, 2026-12-24). Fora do Windows, volta sem fazer nada.
+void finish_process(int code);
 
 } // namespace bs::platform

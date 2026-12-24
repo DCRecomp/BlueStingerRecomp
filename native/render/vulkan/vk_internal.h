@@ -30,7 +30,7 @@ inline constexpr uint32_t kNone = 0xFFFFFFFFu;
 
 #define VK_GFUNCS(X) X(vkCreateInstance)
 #define VK_IFUNCS(X)                                                                                           \
-    X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties)                        \
+    X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties)                        \
     X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)                          \
     X(vkGetPhysicalDeviceFeatures) X(vkGetPhysicalDeviceFormatProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr) \
     X(vkEnumerateDeviceExtensionProperties) X(vkGetPhysicalDeviceProperties2) X(vkGetPhysicalDeviceMemoryProperties2)
