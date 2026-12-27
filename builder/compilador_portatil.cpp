@@ -99,7 +99,7 @@ void subir(const fs::path& de, const char* topo, const fs::path& para) {
     std::string t = topo;
     t.pop_back();
     std::error_code ec;
-    fs::rename(de / t, para, ec);
+    plat::rename_busy(de / t, para, ec);
     if (ec) throw std::runtime_error("nao foi possivel montar " + path_text(para) + " (" + ec.message() + ")");
     fs::remove_all(de, ec);
 }
@@ -144,23 +144,23 @@ void trocar(const fs::path& nova, const fs::path& pasta, const std::string& espe
     const bool tinha = fs::exists(pasta, ec);
     if (tinha) {
         std::error_code e1;
-        fs::rename(pasta, antiga, e1);
+        plat::rename_busy(pasta, antiga, e1);
         if (e1) throw std::runtime_error("nao foi possivel trocar " + path_text(pasta) + " (" + e1.message() + "); a anterior continua no lugar");
     }
     auto devolver = [&](const std::string& oque) -> std::string {
         if (!tinha) return oque;
         std::error_code e3;
-        fs::rename(antiga, pasta, e3);
+        plat::rename_busy(antiga, pasta, e3);
         return e3 ? oque + "; a anterior ficou em " + path_text(antiga) + " e volta na proxima instalacao (" + e3.message() + ")"
                   : oque + "; a anterior foi mantida";
     };
     std::error_code e2;
-    fs::rename(nova, pasta, e2);
+    plat::rename_busy(nova, pasta, e2);
     if (e2) throw std::runtime_error(devolver("nao foi possivel montar " + path_text(pasta) + " (" + e2.message() + ")"));
     std::string motivo;
     if (!pronta(pasta, &motivo, esperado)) {
         std::error_code e4;
-        fs::rename(pasta, quarentena, e4);
+        plat::rename_busy(pasta, quarentena, e4);
         throw std::runtime_error(devolver("o compilador portatil no lugar nao confere (" + motivo + ")"));
     }
     fs::remove_all(antiga, ec);
@@ -250,12 +250,12 @@ std::shared_ptr<void> preparar(const Pedido& p) {
         std::error_code e1, e2, e3;
         if (fs::exists(p.pasta, e1)) {
             fs::remove_all(quarentena, e2);
-            fs::rename(p.pasta, quarentena, e2);
+            plat::rename_busy(p.pasta, quarentena, e2);
             if (e2)
                 throw std::runtime_error("compilador portatil: nao foi possivel afastar " + path_text(p.pasta) + " (" + e2.message() +
                                          "); a copia boa continua em " + path_text(antiga));
         }
-        fs::rename(antiga, p.pasta, e3);
+        plat::rename_busy(antiga, p.pasta, e3);
         if (e3 || !pronta(p.pasta, nullptr, p.arvore))
             throw std::runtime_error("compilador portatil: nao foi possivel recuperar " + path_text(antiga) +
                                      (e3 ? " (" + e3.message() + ")" : std::string(" (nao confere no lugar)")));

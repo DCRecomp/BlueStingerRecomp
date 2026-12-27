@@ -8,6 +8,8 @@
 #pragma comment(lib, "ole32.lib")    // CoTaskMemFree
 // (o compilador portatil, Zig/MinGW, ignora o #pragma comment: as duas tambem vao no app/CMakeLists.txt)
 
+#include "encerramento.h"
+
 #include <process.h>  // _cexit
 #include <share.h>  // _SH_DENYNO (o MSVC o inclui por outro cabecalho; o MinGW nao)
 
@@ -254,6 +256,8 @@ void finish_process(int code) {
     // ExitProcess mata as outras threads e so depois avisa as DLLs. Se uma thread do sistema morreu no meio de um InitOnce do
     // combase, o destrutor ProcessToken dele espera esse InitOnce para sempre. _cexit faz a parte deste programa e volta.
     _cexit();
+    exit_stage("destrutores e dispositivo de video");
+    exit_stage("fim do programa; o resto e do Windows e do driver");
     std::fflush(nullptr);  // tambem o que os destrutores estaticos escreveram
     TerminateProcess(GetCurrentProcess(), UINT(code));
 }

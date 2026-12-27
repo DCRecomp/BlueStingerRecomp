@@ -15,6 +15,7 @@
 #include "runtime_data.h"
 #include "assist.h"
 #include "bs_version.h"
+#include "encerramento.h"
 #include "platform.h"
 #include "disc/disc_image.h"
 #include "funcs.h"
@@ -2300,6 +2301,7 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             SDL_SetWindowTitle(window, full.c_str());
         }
     }
+    bs::platform::exit_begin();
     watch.reset();
     if (cursorHidden) {  // nunca sai escondido
         SDL_ShowCursor();
@@ -2307,12 +2309,14 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     }
     host.requestStop();
     host.join();
+    bs::platform::exit_stage("jogo parado");
     bs::native::telemetry::finish();  // N9.5 fase 5C: o resumo depois de parar as threads do jogo (revisao Codex 20261110-014042)
     printStats(host);
     if (pres.p) std::fprintf(stderr, "%s", pres.p->stats().c_str());
     const std::string err = host.error();
     if (!err.empty()) errorBox(window, "O jogo parou com erro:\n" + err);
     else if (!gfxError.empty()) errorBox(window, "Falha de video:\n" + gfxError);
+    bs::platform::exit_stage("estatisticas e avisos");
     return err.empty() && gfxError.empty() ? 0 : 1;
 }
 
@@ -3255,6 +3259,7 @@ int mainWindow(Args& a) {
         bs::native::telemetry::finish();  // N9.5 fase 5C: o resumo depois de parar as threads do jogo
         endVblank = host.vblanks();
     }
+    bs::platform::exit_stage("menu, entrada e jogo liberados");
     if (g_recorder) {  // o ponto final (passo e o VBlank em que o jogo parou): a reproducao para no mesmo VBlank
         g_recorder->rec->comment("fim passo " + std::to_string(g_spectator.step.load()) + " vblank " + std::to_string(endVblank));
         std::fclose(g_recorder->f);
@@ -3264,6 +3269,7 @@ int mainWindow(Args& a) {
     ib::install(nullptr);
 #endif
     cleanup();
+    bs::platform::exit_stage("apresentacao e janela");
     return rc;
 }
 

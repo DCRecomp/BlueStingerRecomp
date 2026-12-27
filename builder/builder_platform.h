@@ -8,6 +8,7 @@
 #include "child_process.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -45,6 +46,15 @@ private:
 
 // Cria a pasta so se ela nao existir. true: criada; false com ec vazio: ja existia; false com ec: erro.
 bool create_dir_exclusive(const std::filesystem::path& p, std::error_code& ec);
+
+// fs::rename de uma pasta que acabou de ser escrita. No Windows, o antivirus ou o indexador ainda podem estar com um arquivo
+// dela aberto, e a troca da "Acesso negado" por instantes: insiste ate `wait` (bateria da v0.9.7-17, 2026-12-24: 23 minutos
+// de instalacao perdidos assim). Qualquer outro erro volta na hora. Linux: uma tentativa so (arquivo aberto nao prende).
+// *A freshly written folder may still be held by the antivirus or the indexer on Windows: retry up to `wait`.*
+inline constexpr std::chrono::milliseconds kRenameWait{20000};
+extern std::chrono::milliseconds           g_rename_wait;  // = kRenameWait; os testes encurtam
+void rename_busy(const std::filesystem::path& from, const std::filesystem::path& to, std::error_code& ec);
+void rename_busy(const std::filesystem::path& from, const std::filesystem::path& to);  // lanca filesystem_error
 
 // Codigos de falta de espaco e de permissao do sistema (o resto: `otherwise`).
 ErrorKind error_kind_of(const std::error_code& ec, ErrorKind otherwise);
