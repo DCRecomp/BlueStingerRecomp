@@ -7200,6 +7200,55 @@ O requisito de 60 FPS está em `docs/N9-PLANO.md`, seção 19. Não medido: a ta
 
 *The 60 FPS requirement is in `docs/N9-PLANO.md`, section 19. Not measured: the movie rate and the other rooms. `bs-diff.exe`, a development tool, hung once in 4,000 and did not get the fix.*
 
+### Troca da pasta instalada com um arquivo ainda em uso (2026-12-24)
+
+A bateria do pacote da v0.9.7-17, no commit `13b7b8f`, teve 28 casos e 2 falhas. O jogo foi compilado pelo compilador portátil por 1.386 s e a instalação parou na última etapa: "não foi possível trocar a versão instalada (Acesso negado (5))". O segundo caso falhou só porque depende do primeiro. A versão não foi publicada.
+
+*The battery for the v0.9.7-17 package, at commit `13b7b8f`, had 28 cases and 2 failures. The game was built by the portable compiler for 1,386 s and the installation stopped at the last step: "could not replace the installed version (Access denied (5))". The second case failed only because it depends on the first. The version was not published.*
+
+A explicação mais provável é outro programa, como o antivírus, com um arquivo da pasta recém-criada aberto por instantes. Ela é deduzida do erro e da carga do antivírus naquela hora; não foi registrado qual programa segurava a pasta. Agora, no Windows, a troca insiste por até 20 s quando o erro é de acesso negado ou de arquivo em uso, e qualquer outro erro continua aparecendo na hora. Vale para a pasta do jogo, para a cópia anterior e para o compilador portátil. Com o jogo aberto, a recusa é a mesma de antes, mas chega depois dessa espera. No Linux nada muda.
+
+*The most likely explanation is another program, such as the antivirus, holding a file of the newly created folder open for a moment. This is inferred from the error and the antivirus load at that time; which program held the folder was not recorded. On Windows, the swap now retries for up to 20 s when the error is access denied or file in use, and any other error still shows at once. This covers the game folder, the previous copy and the portable compiler. With the game open, the refusal is the same as before, but it comes after that wait. Nothing changes on Linux.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-24 | Pasta presa por 0,7 s, a nova e a instalada: a troca espera e termina; o mesmo `rename` sem espera falha / Folder held for 0.7 s, the new one and the installed one: the swap waits and finishes; the same `rename` without waiting fails | `builder_install_swap_waits_for_a_busy_folder` |
+| 2026-12-24 | 38 testes passaram, 1 pulado (`boot_trace`) / 38 tests passed, 1 skipped (`boot_trace`) | `ctest -j 5` |
+
+A bateria completa com esta correção roda no commit do PR, antes da publicação; o resultado fica no PR.
+
+*The full battery with this fix runs on the PR commit, before publication; the result is in the PR.*
+
+### Fechamento lento com o PC ocupado: reproduzido, no driver da NVIDIA (2026-12-27)
+
+A janela some na hora, mas o processo às vezes demora a terminar. Com o PC livre isso não apareceu. Com uma compilação de verdade ocupando 100% do processador, apareceu na RTX 5080, com até 10,6 s, e sempre terminou sozinho com código 0. O tempo é gasto quando o driver da NVIDIA (621.47) libera o que o jogo usou: às vezes dentro das nossas chamadas que liberam o vídeo, às vezes depois do fim do nosso código, já no encerramento do Windows. Nas pilhas de 24/12, a única thread que restava nos casos de 8 a 12 s era do driver. O que ele espera por dentro não foi descoberto.
+
+*The window closes at once, but the process sometimes takes long to end. On an idle PC this did not show. With a real compile using 100% of the processor, it showed on the RTX 5080, up to 10.6 s, and it always ended by itself with code 0. The time is spent while the NVIDIA driver (621.47) releases what the game used: sometimes inside our calls that release the video, sometimes after our code ends, already in the Windows shutdown. In the stacks of 2026-12-24, the only thread left in the 8 to 12 s cases belonged to the driver. What it waits for internally was not found.*
+
+Não há correção nesta versão. Voltar a destruir a instância do Vulkan só muda a espera de lugar: os mesmos 4,6 a 4,8 s aparecem dentro de `vkDestroyInstance`, e essa chamada já derrubou o teste `render`. Também não é um defeito novo: medido do sumiço da janela ao fim do processo, com a mesma carga, a v0.9.7-16 passou de 4 s em 3 de 18 vezes e este código em 2 de 18. A comparação de 24/12, em que só a versão nova demorava, não se confirmou.
+
+*There is no fix in this version. Going back to destroying the Vulkan instance only moves the wait: the same 4.6 to 4.8 s show up inside `vkDestroyInstance`, and that call has already crashed the `render` test. It is not a new defect either: measured from the window disappearing to the process ending, under the same load, v0.9.7-16 went over 4 s in 3 of 18 closes and this code in 2 of 18. The 2026-12-24 comparison, in which only the new version was slow, was not confirmed.*
+
+O log do jogo agora traz uma linha `[encerramento]` por etapa, com o tempo: jogo parado, estatísticas e avisos, menu e entrada, janela, destrutores e dispositivo de vídeo, fim do programa. Se as etapas forem curtas e o processo ainda demorar, a espera está no Windows ou no driver; esse trecho final o log não consegue medir. No Linux as duas últimas linhas não saem.
+
+*The game log now has one `[encerramento]` line per stage, with its time: game stopped, statistics and warnings, menu and input, window, destructors and video device, end of program. If the stages are short and the process still takes long, the wait is in Windows or the driver; the log cannot measure that last stretch. On Linux the last two lines are not written.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-27 | PC livre: 60 fechamentos, nenhum lento, até 0,2 s depois do nosso código / Idle PC: 60 closes, none slow, up to 0.2 s after our code | jogo real, RTX 5080, 5 em paralelo / real game, 5 in parallel |
+| 2026-12-27 | Processador a 94% com carga artificial: 30 fechamentos, nenhum acima de 2 s / Processor at 94% with artificial load: 30 closes, none over 2 s | idem / same |
+| 2026-12-27 | Compilação a 100%: em 20 fechamentos deste código, 4 levaram de 3,7 a 10,6 s depois do fim do programa; dentro do código, uma etapa chegou a 5,0 s / Compile at 100%: in 20 closes of this code, 4 took 3.7 to 10.6 s after the end of the program; inside the code, one stage reached 5.0 s | etapas do log e fim do processo medido de fora / log stages and process end measured from outside |
+| 2026-12-27 | Mesma carga, 40 fechamentos em quatro modos de saída: a espera aparece em todos, no dispositivo, na instância ou depois do programa / Same load, 40 closes in four exit modes: the wait shows in all of them, in the device, the instance or after the program | executável de diagnóstico, fora do repositório / diagnostic build, not in the repository |
+| 2026-12-27 | As etapas saem no log na ordem, também a que vem depois dos destrutores / The stages reach the log in order, including the one after the destructors | teste / test `encerramento_etapas` |
+
+Não verificado: a placa AMD com a carga inteira (8 fechamentos com carga parcial não passaram de 1 s), outro driver da NVIDIA e o PC de um jogador.
+
+*Not verified: the AMD card under the full load (8 closes with partial load stayed under 1 s), another NVIDIA driver, and a player's PC.*
+
+As cópias antigas em `dist` citadas neste arquivo e em `docs/N8-*` como volta atrás (`BlueStinger-Builder.n8-0-5ce94b5`, `BlueStinger-Builder.old-ed6d6dfc` e `BlueStinger-Preview.n8-0` a `n8-6`) foram apagadas em 27/12/2026, com autorização do dono.
+
+*The old copies in `dist` that this file and `docs/N8-*` mention as rollback (`BlueStinger-Builder.n8-0-5ce94b5`, `BlueStinger-Builder.old-ed6d6dfc` and `BlueStinger-Preview.n8-0` to `n8-6`) were deleted on 2026-12-27, with the owner's permission.*
+
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
 - No ZIP da v0.9.7-5, a navegação com `--teclas` inseriu o caminho no campo do disco e chegou à tela de componentes com `cdi = ok` em seis casos: GDI americano e japonês, CUE/BIN americano, CDI americano e CHD americano e japonês.

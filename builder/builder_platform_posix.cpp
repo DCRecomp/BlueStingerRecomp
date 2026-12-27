@@ -74,6 +74,16 @@ bool DirLock::acquire(const fs::path& file) {
     return true;
 }
 
+std::chrono::milliseconds g_rename_wait = kRenameWait;
+
+void rename_busy(const fs::path& from, const fs::path& to, std::error_code& ec) { fs::rename(from, to, ec); }
+
+void rename_busy(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    rename_busy(from, to, ec);
+    if (ec) throw fs::filesystem_error("rename", from, to, ec);
+}
+
 bool create_dir_exclusive(const fs::path& p, std::error_code& ec) {
     ec.clear();
     if (::mkdir(p.c_str(), 0755) == 0) return true;

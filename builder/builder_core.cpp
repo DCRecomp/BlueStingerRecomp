@@ -358,7 +358,7 @@ void archivePrevious(const fs::path& parent, const fs::path& dest, const fs::pat
             prev = uniqueArchiveName(parent, dest);
         }
     }
-    fs::rename(backup, prev, ec);
+    plat::rename_busy(backup, prev, ec);
     if (ec) {
         std::error_code ec2;
         if (!aside.empty()) fs::rename(aside, parent / withSuffix(dest.filename(), L".anterior"), ec2);
@@ -393,7 +393,7 @@ void install_swap(const fs::path& stage, const fs::path& dest, const std::functi
         // troca interrompida: o backup mais recente (pela marca) e a ultima copia valida
         if (!backups.empty()) {
             const auto newest = std::max_element(backups.begin(), backups.end());
-            fs::rename(newest->second, dest);
+            plat::rename_busy(newest->second, dest);
             backups.erase(newest);
         }
     }
@@ -468,14 +468,14 @@ void install_swap(const fs::path& stage, const fs::path& dest, const std::functi
     const fs::path backup = parent / withSuffix(fs::path(base), widen(randomSuffix()).c_str());
     const bool     hadOld = fs::exists(dest, ec);
     try {
-        if (hadOld) fs::rename(dest, backup);
-        fs::rename(stage, dest);
+        if (hadOld) plat::rename_busy(dest, backup);
+        plat::rename_busy(stage, dest);
     } catch (const fs::filesystem_error& e) {
         const std::string why = error_text(e.code());
         const std::error_code code = e.code();
         if (hadOld) {
             std::error_code ec2;
-            if (!fs::exists(dest, ec2) && fs::exists(backup, ec2)) fs::rename(backup, dest, ec2);
+            if (!fs::exists(dest, ec2) && fs::exists(backup, ec2)) plat::rename_busy(backup, dest, ec2);
             if (!fs::exists(dest / plat::game_binary_installed(), ec2))  // a restauracao tambem falhou: dizer onde esta
                 throw SwapError("nao foi possivel trocar a versao instalada (" + why +
                                          ") nem restaurar a anterior. A versao anterior esta em " + path_text(backup) +

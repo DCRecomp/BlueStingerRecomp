@@ -4,6 +4,7 @@
 #include "test.h"
 
 #include "builder_core.h"
+#include "builder_platform.h"
 #include "child_process.h"
 #include "toolchain.h"
 #include "platform/install_config.h"
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -205,11 +207,13 @@ BS_TEST(builder_install_swap_keeps_user_files_and_rolls_back) {
     HANDLE h = CreateFileW((dest / L"BlueStinger.exe").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     BS_CHECK(h != INVALID_HANDLE_VALUE);
     bool threw = false;
+    plat::g_rename_wait = std::chrono::milliseconds(300);
     try {
         install_swap(s3, dest, isPkg);
     } catch (const std::exception&) {
         threw = true;
     }
+    plat::g_rename_wait = plat::kRenameWait;
     CloseHandle(h);
     BS_CHECK(threw);
     BS_CHECK(readFile(dest / L"BlueStinger.exe") == "v2" && readFile(dest / L"bluestinger.ini") == "cdi=ç");
@@ -219,6 +223,41 @@ BS_TEST(builder_install_swap_keeps_user_files_and_rolls_back) {
     install_swap(s3, dest, isPkg);
     BS_CHECK(readFile(dest / L"BlueStinger.exe") == "v3" && readFile(dest / L"bluestinger.ini") == "cdi=ç");
     BS_CHECK(!fs::exists(tmp.p / L"BlueStinger.old-deadbeef"));
+}
+
+// O antivirus segura por instantes um arquivo da pasta recem-montada (ou da versao anterior): a troca espera e termina
+BS_TEST(builder_install_swap_waits_for_a_busy_folder) {
+    TempDir        tmp;
+    const fs::path dest = tmp.p / L"BlueStinger";
+    auto           troca = [&](const char* ver, bool nova) {
+        const fs::path s = tmp.p / L"BlueStinger.new-x";
+        writeFile(s / L"BlueStinger.exe", ver);
+        const fs::path preso = (nova ? s : dest) / L"BlueStinger.exe";
+        HANDLE h = CreateFileW(preso.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        BS_CHECK(h != INVALID_HANDLE_VALUE);
+        std::error_code ec;
+        fs::rename(preso.parent_path(), tmp.p / L"outra", ec);
+        BS_CHECK(bool(ec));  // o caso existe: sem esperar, a troca falha
+        std::thread solta([h] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(700));
+            CloseHandle(h);
+        });
+        const auto t0 = std::chrono::steady_clock::now();
+        std::string erro;
+        try {
+            install_swap(s, dest, isPkg);
+        } catch (const std::exception& e) {
+            erro = e.what();
+        }
+        const auto dt = std::chrono::steady_clock::now() - t0;
+        solta.join();
+        BS_CHECK(erro.empty() && dt >= std::chrono::milliseconds(500));
+        BS_CHECK(readFile(dest / L"BlueStinger.exe") == ver);
+    };
+    troca("v1", true);
+    troca("v2", true);
+    troca("v3", false);
+    BS_CHECK(readFile(tmp.p / L"BlueStinger.anterior" / L"BlueStinger.exe") == "v2");
 }
 
 // instalacao.toml (modo portatil) e da instalacao: escolhido, fica; recompilar sem escolha (Developer,
@@ -310,11 +349,13 @@ BS_TEST(builder_install_swap_recovery_and_cancel) {
     const fs::path s3 = tmp.p / L"BlueStinger.new-3";
     writeFile(s3 / L"BlueStinger.exe", "terceira");
     bool threw = false;
+    plat::g_rename_wait = std::chrono::milliseconds(300);
     try {
         install_swap(s3, dest, isPkg);
     } catch (const std::exception&) {
         threw = true;
     }
+    plat::g_rename_wait = plat::kRenameWait;
     CloseHandle(lock);
     BS_CHECK(!threw && readFile(dest / L"BlueStinger.exe") == "terceira");
     BS_CHECK(readFile(tmp.p / L"BlueStinger.anterior" / L"BlueStinger.exe") == "presa");

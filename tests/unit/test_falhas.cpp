@@ -1,4 +1,5 @@
 // Registro de falhas do executavel (app/platform_win.cpp): cada modo derruba o processo de um jeito; o ctest confere o log.
+#include "../../app/encerramento.h"
 #include "../../app/platform.h"
 #include "../../app/travamento.h"
 
@@ -6,6 +7,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -95,6 +97,17 @@ int stall_rules() {
     return fails;
 }
 
+// As etapas do encerramento chegam ao log na ordem, tambem a que o finish_process escreve depois dos atexit
+int exit_stages() {
+    bs::platform::exit_stage("antes do pedido");  // sem exit_begin: nada no log
+    std::atexit([] { Sleep(60), std::fprintf(stderr, "atexit\n"); });
+    bs::platform::exit_begin();
+    Sleep(30);
+    bs::platform::exit_stage("primeira");
+    bs::platform::finish_process(0);
+    return 1;
+}
+
 // O ctest da como reprovado qualquer processo que cai: quem cai e um filho, com a mesma saida, e este confere que ele caiu
 int run_child(const char* mode) {
     char exe[MAX_PATH];
@@ -120,6 +133,7 @@ int main(int argc, char** argv) {
     bs::platform::log_runtime_failures();
     bs::platform::set_failure_vblank(1234);
     if (mode == "travado") return watched_thread();
+    if (mode == "encerramento") return exit_stages();
     if (argc == 2) return run_child(argv[1]);
     if (mode == "leitura") std::thread(read_null).join();
     if (mode == "salto") call_null();

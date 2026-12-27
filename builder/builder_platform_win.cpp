@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cwchar>
 #include <fstream>
@@ -52,6 +53,27 @@ std::wstring fold_name(const std::wstring& in) {
     std::wstring s = in;
     CharLowerBuffW(s.data(), DWORD(s.size()));
     return s;
+}
+
+std::chrono::milliseconds g_rename_wait = kRenameWait;
+
+void rename_busy(const fs::path& from, const fs::path& to, std::error_code& ec) {
+    const auto end = std::chrono::steady_clock::now() + g_rename_wait;
+    for (;;) {
+        fs::rename(from, to, ec);
+        if (!ec) return;
+        // pasta de origem que sumiu ou destino que existe tambem dao "acesso negado": esperar nao ajuda
+        const bool busy = ec.value() == ERROR_ACCESS_DENIED || ec.value() == ERROR_SHARING_VIOLATION;
+        std::error_code e;
+        if (!busy || !fs::exists(from, e) || fs::exists(to, e) || std::chrono::steady_clock::now() >= end) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+}
+
+void rename_busy(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    rename_busy(from, to, ec);
+    if (ec) throw fs::filesystem_error("rename", from, to, ec);
 }
 
 fs::path to_path(const std::wstring& s) { return fs::path(s); }

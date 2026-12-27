@@ -298,6 +298,10 @@ if(WIN32)
   add_test(NAME falha_travado COMMAND bs_falhas_test travado)
   set_tests_properties(falha_travado PROPERTIES TIMEOUT 60
     PASS_REGULAR_EXPRESSION "amostra 1.*em bs_falhas_test.exe\\+0x.*amostra 2.*amostra 3.*em bs_falhas_test.exe\\+0x")
+  # a etapa dos destrutores espera o atexit de 60 ms: dois digitos no minimo, comecando em 5 ou mais, ou tres digitos
+  add_test(NAME encerramento_etapas COMMAND bs_falhas_test encerramento)
+  set_tests_properties(encerramento_etapas PROPERTIES TIMEOUT 60 FAIL_REGULAR_EXPRESSION "antes do pedido"
+    PASS_REGULAR_EXPRESSION "encerramento. inicio.*primeira: [0-9]+ ms.*atexit.*destrutores e dispositivo de video: ([5-9][0-9]|[0-9][0-9][0-9]+) ms.*fim do programa")
   add_test(NAME falha_travado_regras COMMAND bs_falhas_test regras)
   add_test(NAME falha_log_anterior COMMAND bs_falhas_test rotacao ${CMAKE_CURRENT_BINARY_DIR}/falha_log)
 endif()
