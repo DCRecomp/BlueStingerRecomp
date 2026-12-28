@@ -6,6 +6,7 @@
 //                 continua mandando os volumes dele; estes sao a preferencia do jogador, multiplicada no fim).
 //   legendas.toml legendas das falas e dos filmes: ligadas (padrao), idioma (padrao en-US; os pacotes de mods
 //                 dizem quais existem), tamanho do texto e legibilidade (contorno e/ou fundo).
+//   gravacao.toml gravacao de problema: o atalho do controle (segurar LB + RB), ligado por padrao.
 // Precedencia do idioma: --legendas na linha de comando > legendas.toml > [legendas] do instalacao.toml > en-US.
 #include <cstdint>
 #include <filesystem>
@@ -16,6 +17,7 @@ namespace bs::native::settings {
 
 inline constexpr const wchar_t* kAudioFile     = L"audio.toml";
 inline constexpr const wchar_t* kSubtitlesFile = L"legendas.toml";
+inline constexpr const wchar_t* kRecordingFile = L"gravacao.toml";
 
 struct AudioSettings {
     uint32_t master = 100, music = 100, effects = 100, voices = 100;  // por cento
@@ -37,16 +39,25 @@ struct SubtitleSettings {
     std::string effective_language() const { return enabled ? language : std::string(); }
 };
 
+struct RecordingSettings {
+    bool pad_shortcut = true;  // segurar LB + RB comeca e para a gravacao de problema (app/atalho_gravacao.h)
+    bool operator==(const RecordingSettings&) const = default;
+};
+
 std::string      to_toml(const AudioSettings& s);
 AudioSettings    audio_from_toml(const std::string& text, std::string* warning = nullptr);
 std::string      to_toml(const SubtitleSettings& s);
 SubtitleSettings subtitles_from_toml(const std::string& text, std::string* warning = nullptr);
+std::string       to_toml(const RecordingSettings& s);
+RecordingSettings recording_from_toml(const std::string& text, std::string* warning = nullptr);
 
 // Ausente: o padrao (e `present` = false, para a precedencia saber se o jogador ja escolheu).
 AudioSettings    read_audio(const std::filesystem::path& dir, std::string* warning = nullptr, bool* present = nullptr);
 SubtitleSettings read_subtitles(const std::filesystem::path& dir, std::string* warning = nullptr, bool* present = nullptr);
+RecordingSettings read_recording(const std::filesystem::path& dir, std::string* warning = nullptr, bool* present = nullptr);
 bool write_audio(const std::filesystem::path& dir, const AudioSettings& s, std::string* err = nullptr);
 bool write_subtitles(const std::filesystem::path& dir, const SubtitleSettings& s, std::string* err = nullptr);
+bool write_recording(const std::filesystem::path& dir, const RecordingSettings& s, std::string* err = nullptr);
 
 // Gravacao atomica (temporario + troca), comum aos arquivos de preferencias.
 bool write_text_atomic(const std::filesystem::path& file, const std::string& text, std::string* err = nullptr,

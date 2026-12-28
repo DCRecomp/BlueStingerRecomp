@@ -688,3 +688,37 @@ BS_TEST(settings_menu_software_and_light_graphics) {
     o.open(), go(o, "Gráficos"), o.input(MenuAction::Confirm, 0);
     BS_CHECK(find(o.view(), light) < 0);
 }
+
+// Gravar problema pelo controle: o item some sem a gravacao, fecha o menu, pede Record e troca de nome; o atalho e uma opcao
+BS_TEST(settings_menu_gravar_problema) {
+    bs::SettingsMenu m(pt(), {}, {"en-US"});
+    m.open();
+    BS_CHECK(find(m.view(), "Gravar problema") < 0);
+    m.set_recording(true, false);
+    go(m, "Gravar problema"), m.input(MenuAction::Confirm, 0);
+    auto q = m.take_request();
+    BS_CHECK(!m.is_open() && q && q->kind == bs::MenuRequest::Kind::Record && !m.take_request());
+    m.set_recording(true, true);
+    m.open();
+    BS_CHECK(find(m.view(), "Gravar problema") < 0);
+    go(m, "Parar e salvar gravação"), m.input(MenuAction::Confirm, 0);
+    q = m.take_request();
+    BS_CHECK(!m.is_open() && q && q->kind == bs::MenuRequest::Kind::Record);
+
+    const char* row = "Gravar problema: segurar LB + RB";
+    m.open(), go(m, "Controles"), m.input(MenuAction::Confirm, 0);
+    auto item = [&] { const auto v = m.view(); return v.items[size_t(find(v, row))]; };
+    BS_CHECK(item().value == "ligado");  // ligado por padrao
+    bs::ControlsInfo info;
+    info.gamepad = {{"A", {"a", "rightshoulder"}}};
+    m.set_controls_info(info);
+    BS_CHECK(item().value == "LB/RB em uso no jogo");
+    go(m, row), m.input(MenuAction::Confirm, 0);
+    bs::Preferences got;
+    BS_CHECK(m.take_changes(got) && !got.recording.pad_shortcut && item().value == "desligado");
+
+    std::string warn;
+    BS_CHECK(st::recording_from_toml(st::to_toml(got.recording), &warn) == got.recording && warn.empty());
+    BS_CHECK(st::recording_from_toml("").pad_shortcut);
+    BS_CHECK(st::recording_from_toml("atalho_controle = [", &warn).pad_shortcut && !warn.empty());
+}

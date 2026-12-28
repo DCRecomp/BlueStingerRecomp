@@ -62,8 +62,11 @@ Configuracoes (Esc no teclado, Back no controle)
 O menu interno pausa o jogo. Paginas: Graficos (com Efeitos de imagem), Audio, Legendas e
 Controles, mais Restaurar padroes. Mudancas de tela pedem confirmacao (voltam sozinhas se nao
 confirmadas). O que for salvo fica em
-graficos.toml, audio.toml e legendas.toml (na mesma pasta do bluestinger.log) e na secao [camera]
+graficos.toml, audio.toml, legendas.toml e gravacao.toml (na mesma pasta do bluestinger.log) e na secao [camera]
 do controles.toml.
+- Gravar problema: comeca a gravar um relatorio, como o F5. Escolha de novo ("Parar e salvar
+  gravacao") para salvar na pasta bugs. Na Remastered, o item fica na pausa. Sem abrir o menu:
+  segure LB + RB por 1,5 segundo. O atalho pode ser desligado em Controles.
 - Renderizador: Vulkan (GPU, o padrao) ou Software (o rasterizador de referencia). Sem Vulkan
   disponivel, ou se o dispositivo falhar no jogo, ele volta sozinho para o software.
   Opcao: --render nativo|software. Quem ja tinha um graficos.toml de uma versao anterior

@@ -113,6 +113,8 @@ struct PostTiming {  // tempo de GPU de um shader da cadeia (consultas de timest
     double   ms_total = 0;
 };
 
+inline constexpr uint32_t kMaxPresentLayers = 3;  // legendas, menu, aviso (app/window_present.h)
+
 struct PresentRequest {
     uint32_t        out_w = 0, out_h = 0;  // tamanho da janela em pixels
     bool            vsync = true;
@@ -134,7 +136,7 @@ struct PresentRequest {
     // pos-processamento: so na imagem do jogo, antes das camadas (texto nitido); vazio = a imagem como esta
     const PostPass* post = nullptr;
     uint32_t        post_count = 0;
-    PresentLayer    layers[2];
+    PresentLayer    layers[kMaxPresentLayers];
     uint32_t        layer_count = 0;
     std::vector<uint32_t>* capture = nullptr;    // != nullptr: a imagem apresentada (ARGB, out_w x out_h)
 };

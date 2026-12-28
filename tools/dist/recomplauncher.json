@@ -89,7 +89,8 @@
     "{install}/jogo/BlueStinger/saves",
     "{install}/jogo/BlueStinger/controles.toml",
     "{install}/jogo/BlueStinger/legendas.toml",
-    "{install}/jogo/BlueStinger/audio.toml"
+    "{install}/jogo/BlueStinger/audio.toml",
+    "{install}/jogo/BlueStinger/gravacao.toml"
   ],
   "folders": {
     "saves": [

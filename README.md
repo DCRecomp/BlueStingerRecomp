@@ -179,6 +179,16 @@ Nas versões depois da v0.9.7-13, o relatório do F5 junta tudo o que precisamos
 2. Quando o problema aparecer, aperte **F5** de novo, descreva o que houve e confirme.
 3. Compacte a pasta `bug-…` indicada pelo jogo em um .zip e anexe na [issue](https://github.com/DCRecomp/BlueStingerRecomp/issues).
 
+Sem teclado, use o controle, nas duas edições:
+
+- **Pelo menu:** aperte View/Back na Original ou abra a pausa na Remastered e escolha **Gravar problema**. Para salvar,
+  volte ao menu e escolha **Parar e salvar gravação**.
+- **Sem abrir o menu:** segure **LB + RB** por 1,5 segundo para começar e de novo para salvar. Dá para desligar em
+  **Configurações > Controles**.
+
+Um aviso na tela mostra quando a gravação começa e quando foi salva. Pelo controle o jogo não pede a descrição: conte o que
+houve ao abrir a issue. Fechar o jogo antes de salvar perde a gravação. Com o XInput de reserva, só o F5 funciona.
+
 A pasta fica em `bugs`, junto dos dados do jogo. Se o jogo congelar, espere cerca de 20 segundos antes de fechar: ele grava
 sozinho uma pasta `travamento-…` no mesmo lugar. Nada é enviado pela internet. O relatório tem imagens do jogo, comandos,
 desempenho, câmera, configurações e o log, sem o nome de usuário do computador.
@@ -190,6 +200,17 @@ desempenho, câmera, configurações e o log, sem o nome de usuário do computad
 2. *When the problem shows up, press **F5** again, describe what happened and confirm.*
 3. *Zip the `bug-…` folder shown by the game and attach it to the
    [issue](https://github.com/DCRecomp/BlueStingerRecomp/issues).*
+
+*Without a keyboard, use the gamepad, in both editions:*
+
+- ***From the menu:** press View/Back in Original, or open the pause menu in Remastered, and choose **Record a problem**. To
+  save, go back to the menu and choose **Stop and save recording**.*
+- ***Without opening the menu:** hold **LB + RB** for 1.5 seconds to start, and again to save. It can be turned off in
+  **Settings > Controls**.*
+
+*A message on the screen shows when the recording starts and when it was saved. With the gamepad the game does not ask for a
+description: tell us what happened when you open the issue. Closing the game before saving loses the recording. With the
+fallback XInput, only F5 works.*
 
 *The folder is in `bugs`, next to the game's data. If the game freezes, wait about 20 seconds before closing it: it saves a
 `travamento-…` folder in the same place on its own. Nothing is sent over the internet. The report has game images, inputs,

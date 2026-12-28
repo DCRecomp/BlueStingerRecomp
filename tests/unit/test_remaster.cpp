@@ -138,6 +138,22 @@ BS_TEST(remaster_perfis_sem_vmu_e_confirmacao_na_pausa) {
     BS_CHECK(ui.tela() == rm::Tela::Inicial);
 }
 
+// Gravar problema na pausa: so com a gravacao disponivel; o nome acompanha o estado
+BS_TEST(remaster_gravar_problema_na_pausa) {
+    rm::Interface ui;
+    ui.abrir_pausa({});
+    BS_CHECK(achar(ui.vista(), "Gravar problema") < 0);
+    ui.set_gravacao(true, false);
+    ate(ui, "Gravar problema"), ui.input(MenuAction::Confirm);
+    auto s = ui.tomar();
+    BS_CHECK(s && s->pedido == rm::Pedido::Gravacao);
+    ui.set_gravacao(true, true);
+    ui.abrir_pausa({});
+    ate(ui, "Parar e salvar grava\xC3\xA7\xC3\xA3o"), ui.input(MenuAction::Confirm);
+    s = ui.tomar();
+    BS_CHECK(s && s->pedido == rm::Pedido::Gravacao && achar(ui.vista(), "Gravar problema") < 0);
+}
+
 BS_TEST(remaster_ingles_e_acoes) {
     rm::Interface ui(true);
     ui.abrir_pausa(dois_perfis());
@@ -170,6 +186,7 @@ BS_TEST(remaster_desenho_sem_cortes_em_resolucoes_e_idiomas) {
         ui.abrir_inicial({}), ui.erro(en ? "Profile 1 could not be loaded: the file does not match this game." :
                                             "Não foi possível carregar o perfil 1: o arquivo não é deste jogo."),
             telas.push_back({"erro", ui.vista()});
+        ui.set_gravacao(true, true);  // o item mais longo
         ui.abrir_pausa(dois_perfis()), telas.push_back({"pausa", ui.vista()});
         ui.abrir_pausa(dois_perfis()), ate(ui, en ? "Main menu" : "Menu principal"), ui.input(MenuAction::Confirm), telas.push_back({"confirmar", ui.vista()});
         // as paginas das configuracoes (o mesmo modelo do menu interno)

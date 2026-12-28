@@ -43,7 +43,7 @@ head -3 "$HOME/.local/share/BlueStinger-Builder/VERSAO.txt"
 # 3. do CDI ao jogo
 # arquivos do usuario (saves, mods, configuracoes): hashes antes e depois de gerar o jogo de novo
 do_usuario() {
-    { [ -d "$BS_JOGO" ] && find "$BS_JOGO" -maxdepth 1 -type f \( -name 'controles.toml' -o -name 'graficos.toml' -o -name 'legendas.toml' -o -name 'audio.toml' \) -print0
+    { [ -d "$BS_JOGO" ] && find "$BS_JOGO" -maxdepth 1 -type f \( -name 'controles.toml' -o -name 'graficos.toml' -o -name 'legendas.toml' -o -name 'audio.toml' -o -name 'gravacao.toml' \) -print0
       for p in "$BS_JOGO/mods" "$BS_JOGO/saves" "$HOME/.local/share/DC-Recomp" "$HOME/.config/BlueStingerRecomp"; do
           [ -d "$p" ] && find "$p" -type f ! -name '*.log' -print0
       done; } 2>/dev/null | sort -z | xargs -0 -r sha256sum

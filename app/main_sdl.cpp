@@ -31,6 +31,7 @@
 #include "lentidao.h"
 #include "velocidade_cpu.h"
 #include "settings_menu.h"
+#include "atalho_gravacao.h"
 #include "cursor_policy.h"
 #include "travamento.h"
 #include "relatorio.h"
@@ -725,6 +726,22 @@ public:
         showControls();
     }
 
+    // Gravacao de problema pelo controle: o laco da janela diz se ela existe nesta execucao e se esta em curso, e busca aqui
+    // o pedido do jogador (o item do menu ou o atalho). O F5 nao passa por aqui.
+    void set_recording(bool available, bool active) {
+        recordAvailable_ = available && enabled_;
+        if (remaster_) ui_.set_gravacao(recordAvailable_, active);
+        else menu_.set_recording(recordAvailable_, active);
+    }
+    bool take_recording_toggle() { return std::exchange(recordToggle_, false); }
+    // segurar LB + RB vale agora para o controle em uso (o aviso diz como parar)
+    bool shortcut_ready() const { return applied_.recording.pad_shortcut && !input_.uses_xinput() && !shouldersMapped(padGuid()); }
+    // um aviso curto no alto da area do jogo, por cima de tudo (vazio = tira o que estiver la)
+    void toast(const char* pt, const char* en, const std::string& detail = {}) {
+        toastText_  = bs::platform::from_utf8(std::string(menu_.english() ? en : pt) + detail);
+        toastUntil_ = SDL_GetTicks() / 1000.0 + kToastSeconds;
+    }
+
     bool open() const { return menu_.is_open() || (remaster_ && ui_.aberta()); }
     const bs::Preferences& prefs() const { return applied_; }
 
@@ -741,6 +758,7 @@ public:
     // true = o evento foi do menu (nao vai ao jogo)
     bool event(const SDL_Event& e) {
         if (!enabled_) return false;
+        shoulderEvent(e);  // so observa: o evento segue o caminho de sempre
         if (remaster_) return remasterEvent(e);
         if (menu_.is_open() && captureEvent(e)) return true;
         const double now = SDL_GetTicks() / 1000.0;
@@ -828,6 +846,7 @@ public:
         }
         if (const auto q = menu_.take_request()) request(*q);
         resumeIfClosed();
+        padShortcut(now);
         bs::Preferences next;
         if (menu_.take_changes(next)) apply(next, false);
         // a tela so vai para o arquivo depois de aceita: sem confirmacao em curso, a aplicada e a confirmada
@@ -842,7 +861,7 @@ public:
     void layers(bs::SubtitleOverlay& subs, const std::wstring& subtitle, int w, int h, const SDL_FRect& area,
                 std::vector<bs::WindowLayer>& out, bool& capture) {
         capture = false;
-        out.assign(2, bs::WindowLayer{});  // indices fixos: 0 legendas, 1 menu
+        out.assign(bs::kWindowLayers, bs::WindowLayer{});  // indices fixos: 0 legendas, 1 menu, 2 aviso
         if (w <= 0 || h <= 0) return;
         if (styleDirty_) subs.set_style(style_), styleDirty_ = false;
         if (const auto* l = subs.layer(subtitle, uint32_t(w), uint32_t(h), area.x, area.y, area.w, area.h))
@@ -882,6 +901,19 @@ public:
             const std::string  k      = v.title + "|" + std::to_string(v.selected) + "|" + v.prompt +
                                   (v.selected >= 0 && v.selected < int(v.items.size()) ? v.items[size_t(v.selected)].value : "");
             if (capDir && *capDir && k != lastCapture_) lastCapture_ = k, capture = true;
+        }
+        if (agora < toastUntil_ && !toastText_.empty()) {  // na faixa de cima: as legendas e o rodape do menu ficam livres
+            if (const auto* l = toast_.layer(toastText_, uint32_t(w), uint32_t(h), area.x, area.y, area.w, area.h * kToastBand)) {
+                out[2] = {l, uint32_t(w), uint32_t(h), toast_.version()};
+                if (toastText_ != lastToast_) {
+                    lastToast_ = toastText_;
+                    std::fprintf(stderr, "[aviso] %s\n", bs::platform::to_utf8(toastText_).c_str());
+                    static const char* capDir = std::getenv("BS_MENU_CAPTURA");
+                    if (capDir && *capDir) capture = true;
+                }
+            }
+        } else {
+            lastToast_.clear();
         }
         outW_ = w, outH_ = h;
     }
@@ -1092,12 +1124,14 @@ public:
         if (subtitleOverride_) d.subtitles.enabled = persisted_.subtitles.enabled, d.subtitles.language = persisted_.subtitles.language;
         d.camera = bs::native::edition::for_file(applied_.camera, persisted_.camera, editionProfile());
         if (cameraOverride_) d.camera.mode = persisted_.camera.mode;
+        d.recording = applied_.recording;
         std::string err;
         bool        wrote = false;
         if (!(d.graphics == persisted_.graphics)) wrote = true, st::write_graphics(dir_, d.graphics, &err) || log(err);
         if (!(d.audio == persisted_.audio)) wrote = true, st::write_audio(dir_, d.audio, &err) || log(err);
         if (!(d.subtitles == persisted_.subtitles)) wrote = true, st::write_subtitles(dir_, d.subtitles, &err) || log(err);
         if (!(d.camera == persisted_.camera)) wrote = true, st::write_camera(dir_, d.camera, &err) || log(err);  // so a secao [camera]
+        if (!(d.recording == persisted_.recording)) wrote = true, st::write_recording(dir_, d.recording, &err) || log(err);
         persisted_ = d;
         if (wrote) std::fprintf(stderr, "[menu] preferencias gravadas em %s\n", utf8(dir_).c_str());
     }
@@ -1408,6 +1442,11 @@ private:
             ui_.fechar();
             pausar(false);
             break;
+        case rm::Pedido::Gravacao:  // o problema se grava jogando: a partida continua
+            recordToggle_ = true;
+            ui_.fechar();
+            pausar(false);
+            break;
         case rm::Pedido::Configuracoes: menu_.open(); break;
         case rm::Pedido::MenuPrincipal:
             ui_.fechar();
@@ -1435,6 +1474,50 @@ private:
     bs::ControlsInfo::Lock            keyboardLock_ = bs::ControlsInfo::Lock::None, gamepadLock_ = bs::ControlsInfo::Lock::None;
     std::string                       padGuid_;  // o controle usado por ultimo no menu (vazio: o jogador 1)
     std::map<std::pair<SDL_JoystickID, int>, bool> triggers_;  // gatilhos apertados (so a passagem da metade conta)
+
+    // ---- gravacao de problema pelo controle (app/atalho_gravacao.h) ----
+    static constexpr double           kToastSeconds = 6;
+    static constexpr float            kToastBand    = 0.24f;  // a faixa do aviso, no alto da area do jogo
+    static bs::native::video::OverlayStyle toastStyle() {
+        bs::native::video::OverlayStyle s;
+        s.heightFraction = 0.036f / kToastBand, s.box = true, s.boxAlpha = 0.75f;
+        return s;
+    }
+    bs::RecordShortcut                shortcut_;
+    bool                              recordAvailable_ = false, recordToggle_ = false;
+    bs::SubtitleOverlay               toast_{toastStyle()};
+    std::wstring                      toastText_, lastToast_;
+    double                            toastUntil_ = -1;
+
+    void shoulderEvent(const SDL_Event& e) {
+        if (e.type == SDL_EVENT_GAMEPAD_REMOVED) shortcut_.removed(e.gdevice.which);
+        if (e.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.type != SDL_EVENT_GAMEPAD_BUTTON_UP) return;
+        const bool left = e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER;
+        if (left || e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
+            shortcut_.button(e.gbutton.which, left, e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_GetTicks() / 1000.0);
+    }
+    // LB ou RB fazem alguma coisa no jogo com este controle (o padrao nao os usa; o jogador pode te-los ligado)
+    bool shouldersMapped(const std::string& guid) const {
+        for (const char* a : ni::remap_actions(ni::Device::Gamepad))
+            for (const auto& c : ni::controls_of(input_.map(), ni::Device::Gamepad, guid, a))
+                if (c == "leftshoulder" || c == "rightshoulder") return true;
+        return false;
+    }
+    void padShortcut(double now) {
+        // nas configuracoes LB e RB ja mudam os valores; nas telas da Remastered eles nao fazem nada
+        const auto id = shortcut_.tick(now, recordAvailable_ && applied_.recording.pad_shortcut && !menu_.is_open());
+        if (!id) return;
+        // o estado de agora: a janela da descricao do F5 fica com os eventos, e um "soltar" pode nao ter chegado aqui
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(*id);
+        if (!pad || !SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) ||
+            !SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))
+            return shortcut_.removed(*id);
+        char guid[33] = {};
+        SDL_GUIDToString(SDL_GetGamepadGUIDForID(*id), guid, sizeof guid);
+        if (shouldersMapped(guid)) return;
+        padGuid_      = guid;
+        recordToggle_ = true;
+    }
 
     static void quitGame() {
         SDL_Event q{};
@@ -1502,6 +1585,7 @@ private:
     }
 
     void request(const bs::MenuRequest& q) {
+        if (q.kind == bs::MenuRequest::Kind::Record) return void(recordToggle_ = true);
         if (q.kind == bs::MenuRequest::Kind::Quit) {
             std::fprintf(stderr, "[menu] sair do jogo\n");
             quitGame();
@@ -1713,9 +1797,10 @@ public:
     }
 
     // Os dados vao para o disco antes da pergunta: se a janela da descricao falhar, eles ja estao salvos
-    fs::path finish(SDL_Window* window, const bs::GameFrame& frame) {
+    // `ask` = false (pedido pelo controle): sem a pergunta, que precisa de teclado
+    fs::path finish(SDL_Window* window, const bs::GameFrame& frame, bool ask = true) {
         const Folder folder = create("bug");
-        const auto   text   = write(folder.pending, "F5");
+        const auto   text   = write(folder.pending, ask ? "F5" : "controle / gamepad");
         box.stop();
         {
             std::lock_guard guard(lock_);
@@ -1725,7 +1810,11 @@ public:
         if (frame.width && !writeBmp(folder.pending / "captura.bmp", frame))
             throw std::runtime_error("Falha ao salvar a captura.");
         const std::string pendingNote = "(sem descricao / no description)";
-        writeText(folder.pending, text, pendingNote);
+        writeText(folder.pending, text, ask ? pendingNote : "(gravado pelo controle, sem descricao / recorded with the gamepad, no description)");
+        if (!ask) {
+            fs::rename(folder.pending, folder.ready);
+            return folder.ready;
+        }
         std::string description;
         asking_ = true;
         try {
@@ -2008,6 +2097,34 @@ std::string reportInfo(const std::string& machine, const bs::Preferences& p, boo
     return o.str();
 }
 
+// Comeca ou para a gravacao de problema pelo controle (item do menu ou LB + RB): nenhuma janela nem pergunta, so o aviso na
+// tela. A gravacao e a mesma do F5, e um pode parar a que o outro comecou.
+void toggleRecording(bs::GameHost& host, SDL_Window* window, InGameMenu& menu, BugReport& bugs, const bs::GameFrame& frame) {
+    if (!bugs.active()) {
+        bugs.start();
+        std::fprintf(stderr, "[relatorio] gravacao iniciada pelo controle\n");
+        if (menu.shortcut_ready())
+            menu.toast("Gravando o problema. Para parar e salvar, segure LB + RB ou use o menu.",
+                       "Recording the problem. To stop and save, hold LB + RB or use the menu.");
+        else
+            menu.toast("Gravando o problema. Para parar e salvar, use o menu.", "Recording the problem. To stop and save, use the menu.");
+        return;
+    }
+    const bool wasPaused = host.paused();
+    host.setPaused(true);
+    try {
+        const auto saved = bugs.finish(window, frame, false);
+        std::fprintf(stderr, "[relatorio] gravacao salva pelo controle: %s\n", utf8(saved.filename()).c_str());
+        menu.toast("Gravação salva na pasta bugs do jogo:\n", "Recording saved in the game's bugs folder:\n", utf8(saved.filename()));
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "[relatorio] %s\n", error.what());
+        if (bugs.active())
+            menu.toast("Não foi possível salvar. A gravação continua.", "Could not save. The recording is still running.");
+        else menu.toast("Não foi possível salvar a gravação.", "Could not save the recording.");
+    }
+    host.setPaused(wasPaused);
+}
+
 int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Window* window, PresenterRef& pres,
               SDL_Renderer*& renderer, InGameMenu& menu, BugReport& bugs) {
     // N7c: legendas das falas por cima do gameplay, na resolucao da janela (camada propria; o quadro nao e tocado)
@@ -2140,7 +2257,9 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
         if (g_recorder && g_recorder->pendingCheckpoint)  // F5: com o quadro desta iteracao
             g_recorder->pendingCheckpoint = false, g_recorder->checkpoint(g_spectator.step.load(), frame);
         // N7c: o quadro na area 4:3 da saida e as camadas nativas (legendas, menu) por cima, pela apresentacao atual
+        menu.set_recording(!g_recorder && !g_spectator.on, bugs.active());
         menu.update();
+        if (menu.take_recording_toggle()) toggleRecording(host, window, menu, bugs, frame);
         int ow = 0, oh = 0;
         pres.p->output_size(ow, oh);
         const auto flags = SDL_GetWindowFlags(window);
@@ -3003,13 +3122,14 @@ int mainWindow(Args& a) {
     bs::Preferences prefs, persisted;
     bool            renderOverride = false, subtitleOverride = false, cameraOverride = false;
     {
-        std::string w1, w2, w3, w4;
+        std::string w1, w2, w3, w4, w5;
         bool        legFile = false;
         prefs.graphics  = st::read_graphics(prefsDir, &w1);
         prefs.audio     = st::read_audio(prefsDir, &w2);
         prefs.subtitles = st::read_subtitles(prefsDir, &w3, &legFile);
         prefs.camera    = st::read_camera(prefsDir, &w4);
-        for (const std::string& w : {w1, w2, w3, w4})
+        prefs.recording = st::read_recording(prefsDir, &w5);
+        for (const std::string& w : {w1, w2, w3, w4, w5})
             if (!w.empty()) std::fprintf(stderr, "[menu] %s\n", w.c_str());
         // v0.9.7-1 (mantenedor, 2026-11-12): a Remastered instalada vem com o melhor possivel (remastered_best: o Alto, 16:9,
         // sombras aprimoradas, luz, SSAO alto e agua alta), uma vez: sem graficos.toml (instalacao nova) ou com o arquivo que o

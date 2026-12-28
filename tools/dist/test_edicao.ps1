@@ -25,7 +25,7 @@ function Check($name, [bool]$ok, $detail = "") {
 function New-Instalacao($nome, $toml) {
     $d = Join-Path $Saida $nome
     foreach ($f in Get-ChildItem -LiteralPath $Preview -Recurse -File) {
-        if ($f.Name -in "instalacao.toml", "controles.toml", "graficos.toml", "audio.toml", "legendas.toml", "bluestinger.log") { continue }
+        if ($f.Name -in "instalacao.toml", "controles.toml", "graficos.toml", "audio.toml", "legendas.toml", "gravacao.toml", "bluestinger.log") { continue }
         $alvo = Join-Path $d $f.FullName.Substring($Preview.Length + 1)
         New-Item -ItemType Directory -Force -Path (Split-Path $alvo) | Out-Null
         New-Item -ItemType HardLink -Path $alvo -Target $f.FullName | Out-Null

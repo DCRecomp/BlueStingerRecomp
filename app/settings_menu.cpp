@@ -174,6 +174,14 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
                      }});
         e.push_back({returnPt_.empty() ? L("Voltar ao jogo", "Return to game") : L(returnPt_.c_str(), returnEn_.c_str()), "", true,
                      nullptr, [](SettingsMenu& m) { m.close(); }});
+        if (record_)
+            e.push_back({recording_ ? L("Parar e salvar gravação", "Stop and save recording") : L("Gravar problema", "Record a problem"), "",
+                         true, nullptr, [](SettingsMenu& m) {
+                             MenuRequest q;
+                             q.kind     = MenuRequest::Kind::Record;
+                             m.request_ = q;
+                             m.close();  // o problema se grava jogando
+                         }});
         if (quit_)
             e.push_back({L("Sair do jogo", "Quit game"), "", true, nullptr, [](SettingsMenu& m) { m.pending_ = Pending::Quit; }});
         break;
@@ -417,6 +425,14 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
             const Lock kb = controls_.keyboardLock, gp = controls_.gamepadLock;
             sub(L("Teclado", "Keyboard"), Page::Keyboard, kb == Lock::None, why(kb));
             sub(L("Controle", "Gamepad"), Page::Gamepad, gp == Lock::None, why(gp));
+            // o atalho cede ao jogo: com LB ou RB ligados a uma acao, segurar os dois nao grava (main_sdl, padShortcut)
+            bool used = false;
+            for (const auto& r : controls_.gamepad)
+                for (const auto& c : r.controls) used = used || c == "leftshoulder" || c == "rightshoulder";
+            const bool on = prefs_.recording.pad_shortcut;
+            e.push_back({L("Gravar problema: segurar LB + RB", "Record a problem: hold LB + RB"),
+                         on && used ? std::string(L("LB/RB em uso no jogo", "LB/RB used in game")) : onoff(on), gp != Lock::XInput,
+                         [](Preferences& p, int) { p.recording.pad_shortcut = !p.recording.pad_shortcut; }});
             e.push_back({L("Restaurar controles", "Restore controls"), "", kb == Lock::None && gp == Lock::None, nullptr,
                          [](SettingsMenu& m) { m.pending_ = Pending::Controls; }});
         }

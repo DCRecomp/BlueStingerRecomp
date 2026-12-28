@@ -15,6 +15,7 @@
 namespace bs {
 
 namespace nr = native::render;
+static_assert(kWindowLayers == nr::kMaxPresentLayers);
 
 SDL_FRect game_area(int w, int h) {
     if (w <= 0 || h <= 0) return {0, 0, 640, 480};
@@ -40,7 +41,8 @@ class SdlPresenter final : public WindowPresenter {
 public:
     SdlPresenter(SDL_Window* w, SDL_Renderer* r) : window_(w), r_(r) {}
     ~SdlPresenter() override {
-        for (SDL_Texture* t : {game_, layer_[0], layer_[1]})
+        if (game_) SDL_DestroyTexture(game_);
+        for (SDL_Texture* t : layer_)
             if (t) SDL_DestroyTexture(t);
     }
     const char* name() const override { return "SDL"; }
@@ -67,7 +69,7 @@ public:
         SDL_SetRenderDrawColor(r_, 0, 0, 0, 255);
         ok &= SDL_RenderClear(r_);
         if (game_) ok &= SDL_RenderTexture(r_, game_, nullptr, &cpuArea);  // o SDL so tem a imagem da CPU
-        for (size_t i = 0; i < layers.size() && i < 2; ++i) {
+        for (size_t i = 0; i < layers.size() && i < kWindowLayers; ++i) {
             const WindowLayer& l = layers[i];
             if (!l.argb || l.argb->size() < size_t(l.width) * l.height) continue;
             if (!layer_[i] || lw_[i] != l.width || lh_[i] != l.height) {
@@ -101,9 +103,9 @@ private:
     SDL_Window*   window_;
     SDL_Renderer* r_;
     SDL_Texture*  game_ = nullptr;
-    SDL_Texture*  layer_[2] = {};
-    uint32_t      gw_ = 0, gh_ = 0, lw_[2] = {}, lh_[2] = {};
-    uint64_t      lv_[2] = {~0ull, ~0ull}, seq_ = ~0ull;
+    SDL_Texture*  layer_[kWindowLayers] = {};
+    uint32_t      gw_ = 0, gh_ = 0, lw_[kWindowLayers] = {}, lh_[kWindowLayers] = {};
+    uint64_t      lv_[kWindowLayers] = {}, seq_ = ~0ull;
 };
 
 // ---- Vulkan (direta) ----
@@ -155,9 +157,9 @@ public:
         if (f.width && f.height) r.argb = f.argb.data(), r.width = f.width, r.height = f.height, r.argb_version = frameSeq;
         r.post = passes_.data(), r.post_count = uint32_t(passes_.size());
         r.area_filter = spec_.areaFilter;  // N9.8 fase 8.3 (A1)
-        // indice fixo por camada (0 legendas, 1 menu): a versao de uma nunca e confundida com a da outra
-        r.layer_count = 2;
-        for (size_t i = 0; i < layers.size() && i < 2; ++i) {
+        // indice fixo por camada (0 legendas, 1 menu, 2 aviso): a versao de uma nunca e confundida com a da outra
+        r.layer_count = nr::kMaxPresentLayers;
+        for (size_t i = 0; i < layers.size() && i < kWindowLayers; ++i) {
             const WindowLayer& l = layers[i];
             if (l.argb && l.argb->size() >= size_t(l.width) * l.height) r.layers[i] = {l.argb->data(), l.width, l.height, l.version};
         }

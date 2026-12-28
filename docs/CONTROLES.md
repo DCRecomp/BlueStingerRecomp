@@ -17,6 +17,8 @@ Abra as configurações (Esc no jogo; na Remastered, também pelo menu inicial o
 - A mudança vale na hora e é gravada no `controles.toml`; os comentários e o resto do arquivo ficam. Se o controle em uso
   tem um perfil, a mudança vai para o perfil; senão, para o `[controle]`.
 - `Esc`, `F5`, `F11` e `F12` e os botões View/Back e Guide são reservados.
+- **Gravar problema: segurar LB + RB** liga ou desliga o atalho do controle para gravar um relatório (ligado por padrão;
+  gravado no `gravacao.toml`). Se você usar LB ou RB em alguma ação do jogo, o atalho deixa de valer nesse controle.
 - O menu não remapeia se o `controles.toml` tiver um erro, com o XInput de reserva (só o controle) ou com `--map` (só o
   teclado). O motivo aparece na linha.
 
@@ -31,6 +33,8 @@ Abra as configurações (Esc no jogo; na Remastered, também pelo menu inicial o
 - *The change applies at once and is saved in `controles.toml`; the comments and the rest of the file stay. If the gamepad
   in use has a profile, the change goes to the profile; otherwise, to `[controle]`.*
 - *`Esc`, `F5`, `F11` and `F12` and the View/Back and Guide buttons are reserved.*
+- ***Record a problem: hold LB + RB** turns the gamepad shortcut for recording a report on or off (on by default; saved in
+  `gravacao.toml`). If you use LB or RB for any game action, the shortcut stops working on that gamepad.*
 - *The menu does not remap if `controles.toml` has an error, with the fallback XInput (gamepad only) or with `--map`
   (keyboard only). The line shows the reason.*
 
