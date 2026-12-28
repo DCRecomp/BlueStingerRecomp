@@ -41,6 +41,14 @@ private:
     uint64_t                                            version_ = 0;
 };
 
+// O aviso curto ("Gravando o problema..."): uma faixa no alto da area do jogo, com o texto na base dela
+inline constexpr float kToastBand = 0.24f;
+inline native::video::OverlayStyle toast_style() {
+    native::video::OverlayStyle s;
+    s.heightFraction = 0.036f / kToastBand, s.box = true, s.boxAlpha = 0.75f;
+    return s;
+}
+
 // mistura pre-multiplicada: dst = src + dst * (1 - alfa(src)), por canal
 void blend_premultiplied(std::vector<uint32_t>& dst, const std::vector<uint32_t>& src);
 

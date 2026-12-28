@@ -43,6 +43,7 @@ constexpr Row kRows[] = {
     {"default", "predeterminado", "par défaut", "по умолчанию", "標準", "默认"},
     {"Window size", "Tamaño de la ventana", "Taille de la fenêtre", "Размер окна", "ウィンドウサイズ", "窗口大小"},
     {"Texture filtering", "Filtrado de texturas", "Filtrage des textures", "Фильтрация текстур", "テクスチャフィルタリング", "纹理过滤"},
+    {"Antialiasing", "Antialiasing", "Anticrénelage", "Сглаживание", "アンチエイリアス", "抗锯齿"},
     {"area downscale", "reducción por área", "réduction par zone", "уменьшение по площади", "面積縮小", "区域缩小"},
     {"area and edges", "área y bordes", "zone et contours", "площадь и края", "面積とエッジ", "区域与边缘"},
     {"Shadows", "Sombras", "Ombres", "Тени", "影", "阴影"},
@@ -177,6 +178,25 @@ constexpr Row kRows[] = {
     {"The game could not be saved. Check the free disk space and try again at the save point.", "No se pudo guardar. Comprueba el espacio libre en disco e inténtalo de nuevo en el punto de guardado.", "Impossible de sauvegarder. Vérifiez l'espace disque et réessayez au point de sauvegarde.", "Не удалось сохранить. Проверьте свободное место на диске и повторите попытку в точке сохранения.", "セーブできませんでした。ディスクの空き容量を確認し、セーブポイントでもう一度お試しください。", "无法保存。请检查磁盘可用空间，然后在存档点重试。"},
     {"Loading profile {0}...", "Cargando el perfil {0}...", "Chargement du profil {0}...", "Загрузка профиля {0}...", "プロファイル {0} をロード中...", "正在读取存档 {0}..."},
     {"Saving to profile {0}...", "Guardando en el perfil {0}...", "Sauvegarde dans le profil {0}...", "Сохранение в профиль {0}...", "プロファイル {0} にセーブ中...", "正在保存到存档 {0}..."},
+    {"Record a problem", "Grabar un problema", "Enregistrer un problème", "Записать проблему", "問題を記録", "录制问题"},
+    {"Stop and save recording", "Detener y guardar la grabación", "Arrêter et sauvegarder", "Остановить и сохранить", "記録を停止して保存", "停止并保存录制"},
+    {"Record a problem: hold LB + RB", "Grabar un problema: mantener LB + RB", "Enregistrer un problème : LB + RB", "Запись проблемы: удерживать LB + RB", "問題を記録: LB + RB長押し", "录制问题：按住 LB + RB"},
+    {"LB/RB used in game", "LB/RB en uso en el juego", "LB/RB utilisés en jeu", "LB/RB заняты в игре", "LB/RBはゲームで使用中", "LB/RB 已在游戏中使用"},
+    {"Recording the problem. To stop and save, hold LB + RB or use the menu.", "Grabando el problema. Para detener y guardar, mantén LB + RB o usa el menú.", "Enregistrement du problème. Pour arrêter et sauvegarder, maintenez LB + RB ou utilisez le menu.", "Идёт запись проблемы. Чтобы остановить и сохранить, удерживайте LB + RB или откройте меню.", "問題を記録中です。停止して保存するには、LB + RBを長押しするかメニューを使ってください。", "正在录制问题。要停止并保存，请按住 LB + RB 或使用菜单。"},
+    {"Recording the problem. To stop and save, use the menu.", "Grabando el problema. Para detener y guardar, usa el menú.", "Enregistrement du problème. Pour arrêter et sauvegarder, utilisez le menu.", "Идёт запись проблемы. Чтобы остановить и сохранить, откройте меню.", "問題を記録中です。停止して保存するには、メニューを使ってください。", "正在录制问题。要停止并保存，请使用菜单。"},
+    {"Recording saved in the game's bugs folder:\n", "Grabación guardada en la carpeta bugs del juego:\n", "Enregistrement placé dans le dossier bugs du jeu :\n", "Запись сохранена в папке bugs игры:\n", "ゲームのbugsフォルダーに保存しました:\n", "录制内容已保存到游戏的 bugs 文件夹：\n"},
+    {"Could not save. The recording is still running.", "No se pudo guardar. La grabación continúa.", "Impossible de sauvegarder. L'enregistrement continue.", "Не удалось сохранить. Запись продолжается.", "保存できませんでした。記録は続いています。", "无法保存。录制仍在继续。"},
+    {"Could not save the recording.", "No se pudo guardar la grabación.", "Impossible de sauvegarder l'enregistrement.", "Не удалось сохранить запись.", "記録を保存できませんでした。", "无法保存录制内容。"},
+    {"Describe the problem", "Describe el problema", "Décrivez le problème", "Опишите проблему", "問題の説明", "描述问题"},
+    {"Describe what happened and where. Enter saves. Esc cancels.", "Describe qué pasó y dónde. Enter guarda. Esc cancela.", "Décrivez ce qui s'est passé et où. Entrée enregistre. Échap annule.", "Опишите, что случилось и где. Enter сохраняет. Esc отменяет.", "何がどこで起きたかを書いてください。Enterで保存、Escでキャンセルします。", "请描述发生了什么以及在哪里。Enter 保存，Esc 取消。"},
+    {"The data stays on this computer.", "Los datos se quedan en este ordenador.", "Les données restent sur cet ordinateur.", "Данные остаются на этом компьютере.", "データはこのコンピューターにだけ残ります。", "数据只保存在这台电脑上。"},
+    {"Recording report: F5 ends it", "Grabando informe: F5 termina", "Enregistrement du rapport : F5 pour terminer", "Запись отчёта: F5 завершает", "レポートを記録中: F5で終了", "正在录制报告：按 F5 结束"},
+    {"Freeze recorded: ", "Bloqueo registrado: ", "Blocage enregistré : ", "Зависание записано: ", "フリーズを記録しました: ", "已记录卡死："},
+    {"Report saved", "Informe guardado", "Rapport enregistré", "Отчёт сохранён", "レポートを保存しました", "报告已保存"},
+    {"Send this folder as a ZIP file.", "Envía esta carpeta en un ZIP.", "Envoyez ce dossier dans un fichier ZIP.", "Отправьте эту папку в архиве ZIP.", "このフォルダーをZIPにして送ってください。", "请将此文件夹打包为 ZIP 发送。"},
+    {"Could not save the report", "No se pudo guardar el informe", "Impossible d'enregistrer le rapport", "Не удалось сохранить отчёт", "レポートを保存できませんでした", "无法保存报告"},
+    {"The game stopped with an error:\n", "El juego se detuvo por un error:\n", "Le jeu s'est arrêté sur une erreur :\n", "Игра остановилась из-за ошибки:\n", "エラーが発生し、ゲームが停止しました:\n", "游戏因错误而停止：\n"},
+    {"Video failure:\n", "Fallo de vídeo:\n", "Erreur vidéo :\n", "Ошибка видео:\n", "映像エラー:\n", "视频错误：\n"},
 };
 
 const Row* row(std::string_view en) {
@@ -216,6 +236,17 @@ const char* ui_text(UiLang l, const char* pt, const char* en) {
         return en;
     }
     return l == UiLang::Es ? r->es : l == UiLang::Fr ? r->fr : l == UiLang::Ru ? r->ru : l == UiLang::Ja ? r->ja : r->zh;
+}
+
+std::string ui_both(UiLang l, const char* pt, const char* en, const char* between) {
+    if (l == UiLang::Pt || l == UiLang::En) return std::string(pt) + between + en;
+    return ui_text(l, pt, en);
+}
+
+std::vector<std::string> ui_keys() {
+    std::vector<std::string> k;
+    for (const Row& r : kRows) k.push_back(r.en);
+    return k;
 }
 
 std::vector<std::string> ui_missing() {

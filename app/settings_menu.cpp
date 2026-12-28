@@ -242,7 +242,7 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
         // N9.8 fase 8.3 (D8-4): a linha do MSAA (avaliado e nao feito) virou a do antialiasing: a reducao por area na
         // apresentacao e as bordas da cena 3D (o HUD e as telas do jogo fora), so na Remastered com o Vulkan
         const char* aa[] = {L("original", "original"), L("redução por área", "area downscale"), L("área e bordas", "area and edges")};
-        e.push_back({"Antialiasing", vkOnly(f.antialiasing, aa[size_t(g.antialiasing)]), f.antialiasing && g.vulkan,
+        e.push_back({L("Antialiasing", "Antialiasing"), vkOnly(f.antialiasing, aa[size_t(g.antialiasing)]), f.antialiasing && g.vulkan,
                      [](Preferences& p, int d) { p.graphics.antialiasing = cycle(p.graphics.antialiasing, d, 3); }});
         // N9.6 fase 5: as sombras aprimoradas (fase 4: a borda suave dos volumes e as sombras de contato) e a luz das fontes
         // (fase 3), so na Remastered com o Vulkan (Features::shadows e ::lighting); sem o recurso, "em breve"

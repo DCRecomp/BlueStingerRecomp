@@ -55,6 +55,7 @@ struct MenuOverlay::Impl {
         Rect row, dec, inc;
     };
     std::vector<Row> rows;
+    std::vector<std::string> clipped;
     ~Impl() {
         release(wic), release(d2d), release(dw);
         if (com) CoUninitialize();
@@ -72,6 +73,7 @@ MenuOverlay::~MenuOverlay() = default;
 bool MenuOverlay::ok() const { return impl_->dw && impl_->d2d && impl_->wic; }
 
 uint64_t MenuOverlay::version() const { return impl_->version; }
+const std::vector<std::string>& MenuOverlay::clipped() const { return impl_->clipped; }
 
 const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, uint32_t h, float cx, float cy, float cw,
                                                 float ch) {
@@ -80,7 +82,7 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
     if (k == m.last && m.buf.size() == size_t(w) * h) return m.buf;
     m.last = k, ++m.version;
     m.buf.assign(size_t(w) * h, 0u);
-    m.rows.clear();
+    m.rows.clear(), m.clipped.clear();
     if (!ok() || !w || !h) return m.buf;
 
     IWICBitmap*            bmp = nullptr;
@@ -123,7 +125,32 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
         auto text = [&](const std::wstring& s, IDWriteTextFormat* f, const Rect& r, ID2D1Brush* b) {
             rt->DrawText(s.c_str(), UINT32(s.size()), f, D2D1::RectF(r.l, r.t, r.r, r.b), b);
         };
-        text(wide(v.title), fTitle, {panel.l + pad, panel.t + pad * 0.5f, panel.r - pad, panel.t + pad * 0.5f + size * 2.0f}, bText);
+        // um texto da interface: o que nao cabe (numa linha so, ou na altura da caixa) usa uma letra menor
+        enum class Fit { Line, Box };
+        auto fitted = [&](const std::string& u8, IDWriteTextFormat* f, DWRITE_TEXT_ALIGNMENT al, const Rect& r, ID2D1Brush* b, Fit how) {
+            const std::wstring s   = wide(u8);
+            IDWriteTextLayout* lay = nullptr;
+            if (s.empty() || FAILED(m.dw->CreateTextLayout(s.c_str(), UINT32(s.size()), f, r.r - r.l, r.b - r.t, &lay))) return;
+            lay->SetTextAlignment(al);
+            lay->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            auto fits = [&] {
+                DWRITE_TEXT_METRICS t{};
+                lay->GetMetrics(&t);
+                return how == Fit::Line ? t.lineCount <= 1 && t.width <= r.r - r.l : t.height <= r.b - r.t;
+            };
+            float scale = 1;
+            bool  good  = fits();
+            while (!good && scale > 0.65f) {
+                scale -= 0.05f;
+                lay->SetFontSize(f->GetFontSize() * scale, {0, UINT32(s.size())});
+                good = fits();
+            }
+            if (!good) m.clipped.push_back(u8);
+            rt->DrawTextLayout(D2D1::Point2F(r.l, r.t), lay, b);
+            release(lay);
+        };
+        constexpr auto kLeft = DWRITE_TEXT_ALIGNMENT_LEADING, kRight = DWRITE_TEXT_ALIGNMENT_TRAILING, kCenter = DWRITE_TEXT_ALIGNMENT_CENTER;
+        fitted(v.title, fTitle, kLeft, {panel.l + pad, panel.t + pad * 0.5f, panel.r - pad, panel.t + pad * 0.5f + size * 2.0f}, bText, Fit::Line);
         const float listTop = panel.t + pad * 0.5f + size * 2.4f, footerH = size * 1.6f;
         const float listBot = panel.b - footerH - pad * 0.5f, rowH = size * 1.7f;
         const int   fit     = std::max(1, int((listBot - listTop) / rowH));
@@ -136,19 +163,12 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
             if (i == v.selected)
                 rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(row.l, row.t + 2, row.r, row.b - 2), size * 0.3f, size * 0.3f), bSel);
             ID2D1Brush* tb = it.enabled ? static_cast<ID2D1Brush*>(bText) : bDim;
-            text(wide(it.label), fItem, {row.l + pad * 0.5f, row.t, row.l + (row.r - row.l) * 0.5f, row.b}, tb);
+            fitted(it.label, fItem, kLeft, {row.l + pad * 0.5f, row.t, row.l + (row.r - row.l) * 0.5f, row.b}, tb, Fit::Line);
             Impl::Row hr{i, row, {}, {}};
             if (it.submenu) {  // abre outra pagina: ">" na ponta, o valor (se houver) so informativo, sem setas
                 const float vr = row.r - pad * 0.5f, aw = size * 1.2f, vl = row.l + (row.r - row.l) * 0.5f;
                 text(L"›", fTitle, {vr - aw, row.t, vr, row.b}, it.enabled ? static_cast<ID2D1Brush*>(bAccent) : bDim);
-                IDWriteTextLayout* lay = nullptr;
-                const std::wstring val = wide(it.value);
-                if (!val.empty() && SUCCEEDED(m.dw->CreateTextLayout(val.c_str(), UINT32(val.size()), fItem, vr - vl - 2.4f * aw, rowH, &lay))) {
-                    lay->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
-                    lay->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                    rt->DrawTextLayout(D2D1::Point2F(vl + aw, row.t), lay, bDim);
-                    release(lay);
-                }
+                fitted(it.value, fItem, kRight, {vl + aw, row.t, vr - 1.4f * aw, row.b}, bDim, Fit::Line);
             } else if (!it.value.empty()) {
                 const float vl = row.l + (row.r - row.l) * 0.5f, vr = row.r - pad * 0.5f, aw = size * 1.2f;
                 const bool  arrows = it.enabled;
@@ -157,33 +177,19 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
                     text(L"◀", fItem, hr.dec, bAccent);
                     text(L"▶", fItem, hr.inc, bAccent);
                 }
-                IDWriteTextLayout* lay = nullptr;
-                const std::wstring val = wide(it.value);
-                if (SUCCEEDED(m.dw->CreateTextLayout(val.c_str(), UINT32(val.size()), fItem, vr - vl - 2 * aw, rowH, &lay))) {
-                    lay->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-                    lay->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                    rt->DrawTextLayout(D2D1::Point2F(vl + aw, row.t), lay, tb);
-                    release(lay);
-                }
+                fitted(it.value, fItem, kCenter, {vl + aw, row.t, vr - aw, row.b}, tb, Fit::Line);
             }
             m.rows.push_back(hr);
         }
         if (first > 0) text(L"▲", fSmall, {panel.l, listTop - size * 0.9f, panel.r, listTop}, bDim);
         if (first + fit < n) text(L"▼", fSmall, {panel.l, listBot, panel.r, listBot + size * 0.9f}, bDim);
-        text(wide(v.help), fSmall, {panel.l, panel.b - footerH, panel.r, panel.b - pad * 0.2f}, bDim);
+        fitted(v.help, fSmall, kCenter, {panel.l, panel.b - footerH, panel.r, panel.b - pad * 0.2f}, bDim, Fit::Line);
         if (!v.prompt.empty()) {  // confirmacao por cima de tudo
             const float bw = pw * 0.86f, bh = size * 4.2f;
             const Rect  box{cx + (cw - bw) / 2, cy + (ch - bh) / 2, cx + (cw + bw) / 2, cy + (ch + bh) / 2};
             rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.l, box.t, box.r, box.b), size * 0.4f, size * 0.4f), bBox);
             rt->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.l, box.t, box.r, box.b), size * 0.4f, size * 0.4f), bAccent, 2);
-            IDWriteTextLayout* lay = nullptr;
-            const std::wstring p   = wide(v.prompt);
-            if (SUCCEEDED(m.dw->CreateTextLayout(p.c_str(), UINT32(p.size()), fItem, box.r - box.l - 2 * pad, box.b - box.t, &lay))) {
-                lay->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-                lay->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                rt->DrawTextLayout(D2D1::Point2F(box.l + pad, box.t), lay, bText);
-                release(lay);
-            }
+            fitted(v.prompt, fItem, kCenter, {box.l + pad, box.t, box.r - pad, box.b}, bText, Fit::Box);
             m.rows.clear();  // com a pergunta aberta, o mouse so confirma (clique) ou volta (botao direito)
         }
         rt->EndDraw();

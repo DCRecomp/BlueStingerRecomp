@@ -25,6 +25,7 @@
 #include "remaster/interface.h"
 #include "remaster/save_nativo.h"
 #include "subtitle_overlay.h"
+#include "bug_prompt.h"
 #include "menu_overlay.h"
 #include "window_present.h"
 #include "cpu/time_hooks.h"  // kFieldRateNum/Den
@@ -739,10 +740,11 @@ public:
     bool shortcut_ready() const { return applied_.recording.pad_shortcut && !input_.uses_xinput() && !shouldersMapped(padGuid()); }
     // um aviso curto no alto da area do jogo, por cima de tudo (vazio = tira o que estiver la)
     void toast(const char* pt, const char* en, const std::string& detail = {}) {
-        toastText_  = bs::platform::from_utf8(std::string(menu_.english() ? en : pt) + detail);
+        toastText_  = bs::platform::from_utf8(std::string(T(pt, en)) + detail);
         toastUntil_ = SDL_GetTicks() / 1000.0 + kToastSeconds;
     }
 
+    bs::UiLang lang() const { return menu_.lang(); }
     bool open() const { return menu_.is_open() || (remaster_ && ui_.aberta()); }
     const bs::Preferences& prefs() const { return applied_; }
 
@@ -904,7 +906,7 @@ public:
             if (capDir && *capDir && k != lastCapture_) lastCapture_ = k, capture = true;
         }
         if (agora < toastUntil_ && !toastText_.empty()) {  // na faixa de cima: as legendas e o rodape do menu ficam livres
-            if (const auto* l = toast_.layer(toastText_, uint32_t(w), uint32_t(h), area.x, area.y, area.w, area.h * kToastBand)) {
+            if (const auto* l = toast_.layer(toastText_, uint32_t(w), uint32_t(h), area.x, area.y, area.w, area.h * bs::kToastBand)) {
                 out[2] = {l, uint32_t(w), uint32_t(h), toast_.version()};
                 if (toastText_ != lastToast_) {
                     lastToast_ = toastText_;
@@ -1479,15 +1481,9 @@ private:
 
     // ---- gravacao de problema pelo controle (app/atalho_gravacao.h) ----
     static constexpr double           kToastSeconds = 6;
-    static constexpr float            kToastBand    = 0.24f;  // a faixa do aviso, no alto da area do jogo
-    static bs::native::video::OverlayStyle toastStyle() {
-        bs::native::video::OverlayStyle s;
-        s.heightFraction = 0.036f / kToastBand, s.box = true, s.boxAlpha = 0.75f;
-        return s;
-    }
     bs::RecordShortcut                shortcut_;
     bool                              recordAvailable_ = false, recordToggle_ = false;
-    bs::SubtitleOverlay               toast_{toastStyle()};
+    bs::SubtitleOverlay               toast_{bs::toast_style()};
     std::wstring                      toastText_, lastToast_;
     double                            toastUntil_ = -1;
 
@@ -1800,7 +1796,7 @@ public:
 
     // Os dados vao para o disco antes da pergunta: se a janela da descricao falhar, eles ja estao salvos
     // `ask` = false (pedido pelo controle): sem a pergunta, que precisa de teclado
-    fs::path finish(SDL_Window* window, const bs::GameFrame& frame, bool ask = true) {
+    fs::path finish(SDL_Window* window, const bs::GameFrame& frame, bs::UiLang lang, bool ask = true) {
         const Folder folder = create("bug");
         const auto   text   = write(folder.pending, ask ? "F5" : "controle / gamepad");
         box.stop();
@@ -1820,7 +1816,7 @@ public:
         std::string description;
         asking_ = true;
         try {
-            description = describe(window);
+            description = describe(window, lang);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "[relatorio] %s\n", e.what());
             description = pendingNote;
@@ -1922,13 +1918,17 @@ private:
         return head.str() + box.write(dir, double(bs::kFieldRateNum) / double(bs::kFieldRateDen));
     }
 
-    static std::string describe(SDL_Window* parent) {
+    static std::string describe(SDL_Window* parent, bs::UiLang lang) {
         const bool fullscreen = (SDL_GetWindowFlags(parent) & SDL_WINDOW_FULLSCREEN) != 0;
         if (fullscreen) SDL_SetWindowFullscreen(parent, false);
-        SDL_Window* popup = SDL_CreateWindow("Descreva o problema / Describe the problem", 680, 310, SDL_WINDOW_ALWAYS_ON_TOP);
+        SDL_Window* popup = SDL_CreateWindow(bs::BugPrompt::title(lang).c_str(), bs::BugPrompt::kWidth, bs::BugPrompt::kHeight, SDL_WINDOW_ALWAYS_ON_TOP);
         SDL_Renderer* renderer = popup ? SDL_CreateRenderer(popup, nullptr) : nullptr;
+        SDL_Texture* picture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                                            bs::BugPrompt::kWidth, bs::BugPrompt::kHeight) : nullptr;
         std::string description;
-        if (renderer) {
+        if (picture) {
+            bs::BugPrompt prompt(lang);
+            std::string   drawn = "\x01";  // o que a textura mostra (nada ainda)
             SDL_SetWindowParent(popup, parent);
             SDL_SetWindowModal(popup, true);
             SDL_RaiseWindow(popup);
@@ -1957,26 +1957,22 @@ private:
                         }
                     }
                 }
-                SDL_SetRenderDrawColor(renderer, 23, 28, 36, 255);
-                SDL_RenderClear(renderer);
-                SDL_SetRenderDrawColor(renderer, 240, 244, 250, 255);
-                SDL_RenderDebugText(renderer, 20, 12, "Descreva o que aconteceu e onde. Enter salva. Esc cancela.");
-                SDL_RenderDebugText(renderer, 20, 32, "Describe what happened and where. Enter saves. Esc cancels.");
-                SDL_RenderDebugText(renderer, 20, 52, "Os dados ficam so neste computador. / The data stays on this computer.");
-                const size_t capacity = 80 * 13;
-                size_t begin = description.size() > capacity ? description.size() - capacity : 0;
-                for (int row = 0; begin < description.size(); ++row, begin += 80)
-                    SDL_RenderDebugText(renderer, 20, float(80 + row * 16), description.substr(begin, 80).c_str());
+                if (description != drawn) {
+                    drawn = description;
+                    SDL_UpdateTexture(picture, nullptr, prompt.image(description).data(), int(bs::BugPrompt::kWidth * 4));
+                }
+                SDL_RenderTexture(renderer, picture, nullptr, nullptr);
                 SDL_RenderPresent(renderer);
                 SDL_Delay(16);
             }
             SDL_StopTextInput(popup);
-            SDL_DestroyRenderer(renderer);
+            SDL_DestroyTexture(picture);
         }
+        if (renderer) SDL_DestroyRenderer(renderer);
         if (popup) SDL_DestroyWindow(popup);
         if (fullscreen) SDL_SetWindowFullscreen(parent, true);
         SDL_RaiseWindow(parent);
-        if (!renderer) throw std::runtime_error("Nao foi possivel abrir a janela de descricao.");
+        if (!picture) throw std::runtime_error("Nao foi possivel abrir a janela de descricao.");
         return description;
     }
 };
@@ -2115,7 +2111,7 @@ void toggleRecording(bs::GameHost& host, SDL_Window* window, InGameMenu& menu, B
     const bool wasPaused = host.paused();
     host.setPaused(true);
     try {
-        const auto saved = bugs.finish(window, frame, false);
+        const auto saved = bugs.finish(window, frame, menu.lang(), false);
         std::fprintf(stderr, "[relatorio] gravacao salva pelo controle: %s\n", utf8(saved.filename()).c_str());
         menu.toast("Gravação salva na pasta bugs do jogo:\n", "Recording saved in the game's bugs folder:\n", utf8(saved.filename()));
     } catch (const std::exception& error) {
@@ -2126,6 +2122,8 @@ void toggleRecording(bs::GameHost& host, SDL_Window* window, InGameMenu& menu, B
     }
     host.setPaused(wasPaused);
 }
+
+std::string recordingTitle(bs::UiLang l) { return bs::ui_both(l, "Gravando relatorio: F5 encerra", "Recording report: F5 ends it", " / "); }
 
 int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Window* window, PresenterRef& pres,
               SDL_Renderer*& renderer, InGameMenu& menu, BugReport& bugs) {
@@ -2170,19 +2168,19 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
                 if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
                     if (!bugs.active()) {
                         bugs.start();
-                        SDL_SetWindowTitle(window, "Blue Stinger | Gravando relatorio: F5 encerra / Recording report: F5 ends it");
+                        SDL_SetWindowTitle(window, ("Blue Stinger | " + recordingTitle(menu.lang())).c_str());
                     } else {
                         input.release_keyboard();
                         const bool wasPaused = host.paused();
                         host.setPaused(true);
                         try {
-                            const auto saved = bugs.finish(window, frame);
+                            const auto saved = bugs.finish(window, frame, menu.lang());
                             if (!saved.empty())
-                                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Relatorio salvo / Report saved",
-                                                         ("Envie esta pasta em um ZIP.\nSend this folder as a ZIP file.\n\n" + utf8(saved)).c_str(),
+                                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, bs::ui_both(menu.lang(), "Relatorio salvo", "Report saved", " / ").c_str(),
+                                                         (bs::ui_both(menu.lang(), "Envie esta pasta em um ZIP.", "Send this folder as a ZIP file.", "\n") + "\n\n" + utf8(saved)).c_str(),
                                                          window);
                         } catch (const std::exception& error) {
-                            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Falha ao salvar relatorio / Could not save the report", error.what(), window);
+                            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, bs::ui_both(menu.lang(), "Falha ao salvar relatorio", "Could not save the report", " / ").c_str(), error.what(), window);
                         }
                         host.setPaused(wasPaused);
                     }
@@ -2411,8 +2409,8 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
             presentations = renderUpdates = pauseSamples = 0;
             pauseUiMs = pausePresentMs = 0;
             std::string full = g_spectator.on ? t + spectatorText() : std::string(t);
-            if (const std::string n = bugs.notice(); !n.empty()) full += " | Congelamento registrado / Freeze recorded: bugs/" + n;
-            if (bugs.active()) full += " | Gravando relatorio: F5 encerra / Recording report: F5 ends it";
+            if (const std::string n = bugs.notice(); !n.empty()) full += " | " + bs::ui_both(menu.lang(), "Congelamento registrado", "Freeze recorded: ", " / ") + "bugs/" + n;
+            if (bugs.active()) full += " | " + recordingTitle(menu.lang());
             if (g_recorder) {
                 const uint64_t st = g_spectator.step.load();
                 full += (st < g_recorder->rec->base_until() ? " | REPRODUZINDO ate o passo " + std::to_string(g_recorder->rec->base_until())
@@ -2435,8 +2433,8 @@ int runWindow(bs::GameHost& host, ni::InputSystem& input, const Args& a, SDL_Win
     printStats(host);
     if (pres.p) std::fprintf(stderr, "%s", pres.p->stats().c_str());
     const std::string err = host.error();
-    if (!err.empty()) errorBox(window, "O jogo parou com erro:\n" + err);
-    else if (!gfxError.empty()) errorBox(window, "Falha de video:\n" + gfxError);
+    if (!err.empty()) errorBox(window, bs::ui_text(menu.lang(), "O jogo parou com erro:\n", "The game stopped with an error:\n") + err);
+    else if (!gfxError.empty()) errorBox(window, bs::ui_text(menu.lang(), "Falha de video:\n", "Video failure:\n") + gfxError);
     bs::platform::exit_stage("estatisticas e avisos");
     return err.empty() && gfxError.empty() ? 0 : 1;
 }
