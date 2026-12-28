@@ -87,6 +87,21 @@ SubtitleSettings subtitles_from_toml(const std::string& text, std::string* warni
     return s;
 }
 
+std::string to_toml(const RecordingSettings& s) {
+    std::ostringstream o;
+    o << "# Blue Stinger Native PC: gravacao de problema (gravado pelo menu do jogo)\n"
+      << "atalho_controle = " << (s.pad_shortcut ? "true" : "false") << "   # segurar LB + RB comeca e para a gravacao\n";
+    return o.str();
+}
+
+RecordingSettings recording_from_toml(const std::string& text, std::string* warning) {
+    RecordingSettings s;
+    toml::table       doc;
+    if (!parse_doc(text, doc, "gravacao.toml", warning)) return s;
+    if (auto v = doc["atalho_controle"].value<bool>()) s.pad_shortcut = *v;
+    return s;
+}
+
 AudioSettings read_audio(const fs::path& dir, std::string* warning, bool* present) {
     const std::string t = read_file(dir / kAudioFile, present);
     return t.empty() ? AudioSettings{} : audio_from_toml(t, warning);
@@ -95,6 +110,11 @@ AudioSettings read_audio(const fs::path& dir, std::string* warning, bool* presen
 SubtitleSettings read_subtitles(const fs::path& dir, std::string* warning, bool* present) {
     const std::string t = read_file(dir / kSubtitlesFile, present);
     return t.empty() ? SubtitleSettings{} : subtitles_from_toml(t, warning);
+}
+
+RecordingSettings read_recording(const fs::path& dir, std::string* warning, bool* present) {
+    const std::string t = read_file(dir / kRecordingFile, present);
+    return t.empty() ? RecordingSettings{} : recording_from_toml(t, warning);
 }
 
 bool write_text_atomic(const fs::path& p, const std::string& text, std::string* err, std::error_code* code) {
@@ -127,6 +147,9 @@ bool write_audio(const fs::path& dir, const AudioSettings& s, std::string* err) 
 }
 bool write_subtitles(const fs::path& dir, const SubtitleSettings& s, std::string* err) {
     return write_text_atomic(dir / kSubtitlesFile, to_toml(s), err);
+}
+bool write_recording(const fs::path& dir, const RecordingSettings& s, std::string* err) {
+    return write_text_atomic(dir / kRecordingFile, to_toml(s), err);
 }
 
 } // namespace bs::native::settings

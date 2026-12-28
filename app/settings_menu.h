@@ -31,6 +31,7 @@ struct Preferences {
     native::settings::AudioSettings    audio;
     native::settings::SubtitleSettings subtitles;
     native::settings::CameraSettings   camera;  // N7c: camera livre ([camera] do controles.toml)
+    native::settings::RecordingSettings recording;  // o atalho do controle para gravar um problema
     bool                               operator==(const Preferences&) const = default;
 };
 
@@ -70,7 +71,7 @@ struct ControlsInfo {
 
 // O que o jogador pediu e nao e uma preferencia: quem tem o menu executa e devolve o resultado (set_controls_info, notice).
 struct MenuRequest {
-    enum class Kind : uint8_t { Bind, Sticks, DefaultControls, Quit };
+    enum class Kind : uint8_t { Bind, Sticks, DefaultControls, Quit, Record };
     Kind        kind    = Kind::Quit;
     bool        gamepad = false;     // Bind: do controle (senao, do teclado)
     bool        swapped = false;     // Sticks: trocados
@@ -118,6 +119,8 @@ public:
     void notice(std::string pt, std::string en);
     // "Sair do jogo" na pagina principal (a Original; o menu da Remastered ja tem o dela)
     void set_quit_available(bool on) { quit_ = on; }
+    // "Gravar problema" na pagina principal (a Original; a pausa da Remastered tem o dela): fecha o menu e pede Record.
+    void set_recording(bool available, bool active) { record_ = available, recording_ = active; }
     // Os shaders de mod encontrados (pagina Efeitos); mark_shader_invalid: um que falhou ao carregar na GPU.
     void set_shaders(std::vector<ShaderChoice> s) { shaders_ = std::move(s); }
     // algum pacote de legendas instalado diz quem fala (campo "personagem"): a opcao de identificacao fica disponivel
@@ -158,7 +161,7 @@ private:
     std::optional<MenuRequest>       request_;
     MenuRequest                      wanted_;      // a acao que espera a tecla ou o botao
     std::string                      noticePt_, noticeEn_;
-    bool                             quit_ = false;
+    bool                             quit_ = false, record_ = false, recording_ = false;
     std::vector<ShaderChoice>        shaders_;
     Page                             page_ = Page::Main;
     int                              sel_  = 0;

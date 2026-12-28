@@ -109,6 +109,9 @@ std::vector<Interface::Entrada> Interface::entradas() const {
         r.push_back({Item::Salvar, L("Salvar", "Save"), L("Nos pontos de grava\xC3\xA7\xC3\xA3o do jogo", "At the game's save points"), false});
         r.push_back({Item::Carregar, L("Carregar", "Load"), "", tem_perfil()});
         r.push_back({Item::Configuracoes, L("Configura\xC3\xA7\xC3\xB5" "es", "Settings"), ""});
+        if (gravacao_)
+            r.push_back({Item::Gravacao, gravando_ ? L("Parar e salvar grava\xC3\xA7\xC3\xA3o", "Stop and save recording")
+                                                   : L("Gravar problema", "Record a problem"), ""});
         r.push_back({Item::MenuPrincipal, L("Menu principal", "Main menu"), "", true, true});
         r.push_back({Item::Sair, L("Sair do jogo", "Quit game"), "", true, true});
         break;
@@ -166,6 +169,7 @@ void Interface::confirmar_entrada(const Entrada& e) {
                    "Load this profile? Progress since the last save will be lost.");
         break;
     case Item::Configuracoes: saida_ = Saida{Pedido::Configuracoes}; break;
+    case Item::Gravacao: saida_ = Saida{Pedido::Gravacao}; break;
     case Item::Extras: ir(Tela::Extras); break;
     case Item::Retomar: saida_ = Saida{Pedido::Retomar}; break;
     case Item::MenuPrincipal:

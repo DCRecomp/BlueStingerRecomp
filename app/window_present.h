@@ -21,7 +21,8 @@
 namespace bs {
 
 // Camada sobre a saida inteira: ARGB pre-multiplicado, width x height = o tamanho da saida. O indice e fixo (0 legendas,
-// 1 menu; argb nulo = ausente): a versao identifica o conteudo so dentro do mesmo indice.
+// 1 menu, 2 aviso; argb nulo = ausente): a versao identifica o conteudo so dentro do mesmo indice.
+inline constexpr size_t kWindowLayers = 3;
 struct WindowLayer {
     const std::vector<uint32_t>* argb = nullptr;
     uint32_t                     width = 0, height = 0;

@@ -11,7 +11,7 @@ add_library(bs_native STATIC platform/data_files.cpp platform/clock.cpp platform
             platform/progress.cpp platform/input_map.cpp platform/input_remap.cpp platform/input_system.cpp
             platform/saves_format.cpp platform/saves_store.cpp platform/install_config.cpp
             platform/graphics_settings.cpp   # N7: modelo das configuracoes graficas (graficos.toml)
-            platform/user_settings.cpp       # N7c: audio.toml e legendas.toml (menu interno)
+            platform/user_settings.cpp       # N7c: audio.toml, legendas.toml e gravacao.toml (menu interno)
             platform/camera_settings.cpp     # N7c: camera livre ([camera] em controles.toml)
             platform/edition.cpp             # N9.0: perfil de edicao (Original, Remastered)
             platform/stall_trace.cpp         # N8.8: diagnostico BS_TRAVAS (travas, esperas, fila de audio)

@@ -11,9 +11,11 @@
 #include "render/vulkan/spirv/present_vert.h"
 #include "platform/stall_trace.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -140,8 +142,8 @@ public:
             gameView = game_.image.view, ++st_.cpu_frames;
             if (r.cpu_area[2] > 0) area = r.cpu_area;
         }
-        bool layerOn[2] = {};
-        for (uint32_t i = 0; i < r.layer_count && i < 2; ++i) {
+        bool layerOn[kMaxPresentLayers] = {};
+        for (uint32_t i = 0; i < r.layer_count && i < kMaxPresentLayers; ++i) {
             const PresentLayer& l = r.layers[i];
             if (!l.argb || !l.width || !l.height) continue;
             if (!stage(layer_[i], l.argb, l.width, l.height, l.version)) return resync("camada");
@@ -223,7 +225,7 @@ public:
             quad(opaque_, gameView, gameLayout, linear ? linear_ : nearest_, {x0, y0, x1, y1}, uv,
                  kOpaque | (linear && r.area_filter ? kAreaFilter : 0u));
         }
-        for (int i = 0; i < 2; ++i)
+        for (uint32_t i = 0; i < kMaxPresentLayers; ++i)
             if (layerOn[i]) quad(blend_, layer_[i].image.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, nearest_, {-1, -1, 1, 1}, kFull, 0);
         f_.vkCmdEndRenderPass(cmd_);
         if (capture) {
@@ -261,7 +263,7 @@ public:
             b_.diagEvent("apresentacao %llu: envio na fila %p, cerca %p, imagem %u da swapchain %ux%u, jogo %ux%u (slot %d), "
                          "passes de pos %zu, camadas %d", static_cast<unsigned long long>(diagFrame_),
                          static_cast<void*>(b_.presentQueue_), static_cast<void*>(fence_), idx, sw_, sh_, srcW, srcH, pinned_,
-                         post_.size(), int(layerOn[0]) + int(layerOn[1]));
+                         post_.size(), int(std::count(std::begin(layerOn), std::end(layerOn), true)));
             s2 = dg::mark(s0);
             pr = f_.vkQueueSubmit(b_.presentQueue_, 1, &si, fence_);
             s3 = dg::mark(s0);
@@ -324,7 +326,7 @@ private:
     VkFence               fence_ = VK_NULL_HANDLE;
     VkSemaphore           imgAvail_ = VK_NULL_HANDLE;
     std::vector<std::pair<std::pair<VkImageView, VkSampler>, VkDescriptorSet>> sets_;
-    Tex                   game_, layer_[2];
+    Tex                   game_, layer_[kMaxPresentLayers];
     Buffer                staging_, capture_;
     std::vector<std::pair<Tex*, VkDeviceSize>> uploads_;
     VkDeviceSize          staged_ = 0;
@@ -643,8 +645,8 @@ private:
         releasePinned();
         destroySwapchain();
         forgetSets();
-        b_.freeImage(game_.image), b_.freeImage(layer_[0].image), b_.freeImage(layer_[1].image);
-        game_ = {}, layer_[0] = {}, layer_[1] = {};
+        b_.freeImage(game_.image), game_ = {};
+        for (Tex& l : layer_) b_.freeImage(l.image), l = {};
         b_.freeBuffer(staging_), b_.freeBuffer(capture_);
         if (imgAvail_) f_.vkDestroySemaphore(b_.dev_, imgAvail_, nullptr), --g_live, imgAvail_ = VK_NULL_HANDLE;
         if (fence_) f_.vkDestroyFence(b_.dev_, fence_, nullptr), --g_live, fence_ = VK_NULL_HANDLE;

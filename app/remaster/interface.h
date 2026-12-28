@@ -4,7 +4,8 @@
 // e quem integra (app/main_sdl.cpp) executa o que tomar() devolve (pontos de entrada do titulo, reinicio, configuracoes,
 // sair). A edicao Original nao usa nada disto.
 //   Menu inicial: Novo jogo, Continuar (o perfil gravado mais recente), Carregar, Configuracoes, Extras, Sair.
-//   Pausa:        Continuar, Salvar (desativado: so nos pontos de save), Carregar, Configuracoes, Menu principal, Sair.
+//   Pausa:        Continuar, Salvar (desativado: so nos pontos de save), Carregar, Configuracoes, Gravar problema (so com a gravacao
+//                 disponivel), Menu principal, Sair.
 //   Salvar:       nos pontos de save do jogo (2026-11-25, mantenedor), no lugar do painel do Dreamcast: os 6 perfis, o que tem
 //                 save pede confirmacao para gravar por cima; Voltar cancela (app/remaster/save_nativo.h).
 //   Perfis:       os saves de PC como perfis (numero, data, valido), sem VMU, soquete nem bloco (decisao do mantenedor).
@@ -28,7 +29,7 @@ struct Perfil {
     bool    valido  = true;     // imagem integra (envelope e VMS conferidos)
 };
 
-enum class Pedido : uint8_t { Nenhum, NovoJogo, Carregar, Retomar, Configuracoes, MenuPrincipal, Sair, Salvar, CancelarSave };
+enum class Pedido : uint8_t { Nenhum, NovoJogo, Carregar, Retomar, Configuracoes, MenuPrincipal, Sair, Salvar, CancelarSave, Gravacao };
 struct Saida {
     Pedido pedido  = Pedido::Nenhum;
     int    arquivo = 0;  // Carregar, Salvar
@@ -57,6 +58,7 @@ public:
     explicit Interface(bool ingles = false) : ingles_(ingles) {}
     void set_ingles(bool on) { ingles_ = on; }
     bool ingles() const { return ingles_; }
+    void set_gravacao(bool disponivel, bool ativa) { gravacao_ = disponivel, gravando_ = ativa; }  // a gravacao de problema
     void set_versao(std::string v) { versao_ = std::move(v); }
 
     void abrir_inicial(std::vector<Perfil> perfis);
@@ -83,7 +85,7 @@ public:
 
 private:
     enum class Item : uint8_t { NovoJogo, Continuar, Carregar, Configuracoes, Extras, Sair, Retomar, Salvar, MenuPrincipal,
-                                Perfil, Sim, Nao, Voltar, Gravar };
+                                Perfil, Sim, Nao, Voltar, Gravar, Gravacao };
     struct Entrada {
         Item        item;
         std::string rotulo, detalhe;
@@ -96,7 +98,7 @@ private:
     const char*          L(const char* pt, const char* en) const { return ingles_ ? en : pt; }
     bool                 tem_perfil() const;
 
-    bool                  ingles_ = false;
+    bool                  ingles_ = false, gravacao_ = false, gravando_ = false;
     std::string           versao_;
     Tela                  tela_ = Tela::Fechada, origem_ = Tela::Fechada;
     std::vector<Perfil>   perfis_;
