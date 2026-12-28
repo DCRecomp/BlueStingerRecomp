@@ -7267,6 +7267,20 @@ Não verificado: ROG Ally e qualquer controle físico, Linux e a revisão do Cod
 
 *Not verified: ROG Ally and any physical gamepad, Linux, and the Codex review (the model is not available on the account). A running recording is lost if the game is closed before saving, as with F5. The XInput fallback mode has no gamepad menu or shortcut.*
 
+### Menu em sete idiomas (2026-12-28)
+
+O menu interno, as telas da Remastered, os avisos na tela e as janelas do relatório de problema (F5) seguem o idioma das legendas também em espanhol, francês, russo, japonês e chinês simplificado. Uma frase sem tradução aparece em inglês. **As traduções foram feitas por IA e não foram revisadas por falantes nativos.** Os textos do próprio jogo (inventário, mensagens) ainda não mudam: são a etapa seguinte de `docs/LOCALIZACAO-PLANO.md`.
+
+*The internal menu, the Remastered screens, the on-screen notices and the problem report (F5) windows follow the subtitle language in Spanish, French, Russian, Japanese and Simplified Chinese too. A phrase with no translation falls back to English. **The translations were made by AI and have not been reviewed by native speakers.** The game's own texts (inventory, messages) do not change yet: they are the next step of `docs/LOCALIZACAO-PLANO.md`.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-28 | Tabela completa: 184 frases em `app/ui_text.cpp` / *Complete table: 184 phrases* | Teste `idiomas`: 236 textos do código comparados com a tabela, nenhum faltando ou sobrando; todo caractere tem desenho nas fontes embutidas. Tirar uma frase, pôr um caractere fora da fonte ou um texto longo demais faz o teste falhar / *`idiomas` test: 236 texts in the code checked against the table, none missing or unused; every character has a glyph in the embedded fonts. Removing a phrase, using a character outside the font or a text that is too long makes the test fail* |
+| 2026-12-28 | Textos dentro das caixas / *Texts inside their boxes* | Original (Windows): 1260 imagens, 0 cortes. Remastered: 642 imagens, 0 cortes. 112 avisos dentro da faixa / *Original (Windows): 1260 images, 0 clipped. Remastered: 642 images, 0 clipped. 112 notices inside their band* |
+| 2026-12-28 | Português e inglês iguais aos da v0.9.7-18 / *Portuguese and English same as v0.9.7-18* | 160 páginas do menu e 52 imagens da Remastered comparadas com o master: mesmos textos e mesma imagem. Mudaram de propósito: a letra da janela do F5, que agora mostra acentos, e as caixas "O jogo parou com erro" e "Falha de vídeo", que em inglês apareciam em português / *160 menu pages and 52 Remastered images compared with master: same texts, same picture. Changed on purpose: the typeface of the F5 window, which now shows accents, and the "game stopped" and "video failure" boxes, which used to be in Portuguese for English players* |
+| 2026-12-28 | Jogo na janela, nos cinco idiomas / *Game window, five languages* | Menus, gravação de problema e F5 na Original; menu inicial, pausa e gravação na Remastered: 20 roteiros / *Menus, problem recording and F5 in the Original; main menu, pause and recording in the Remastered: 20 runs* |
+| 2026-12-28 | **Não verificado / *Not verified*** | O Linux (nem compilado nesta etapa); revisão de falantes nativos. Ainda só em português e inglês: o instalador e os detalhes técnicos dos erros / *Linux (not even built in this step); native speaker review. Still Portuguese and English only: the installer and the technical details of errors* |
+
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
 - No ZIP da v0.9.7-5, a navegação com `--teclas` inseriu o caminho no campo do disco e chegou à tela de componentes com `cdi = ok` em seis casos: GDI americano e japonês, CUE/BIN americano, CDI americano e CHD americano e japonês.

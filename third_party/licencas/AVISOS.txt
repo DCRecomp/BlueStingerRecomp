@@ -20,6 +20,7 @@ https://github.com/DCRecomp/BlueStingerRecomp. Este texto descreve as obrigacoes
 - Linux: FreeType 2.13.3, pela FreeType License (FTL). Credito exigido pela FTL:
   "Portions of this software are copyright (C) 2024 The FreeType Project (www.freetype.org). All rights reserved."
 - Linux: Noto Sans 2.015 (SIL Open Font License 1.1, sem nome reservado): NotoSans-OFL-1.1.txt.
+- Windows e Linux: recortes da Noto Sans JP e SC, com o nome "BS Menu" (SIL Open Font License 1.1): NotoSansCJK-OFL-1.1.txt.
 
 2. Linux: compilador portatil (pasta toolchain/ e licencas/compilador/)
 - Zig 0.13.0 (MIT), com LLVM, Clang e LLD 18.1.6, libc++, libc++abi, libunwind, compiler-rt e ThreadSanitizer (Apache-2.0

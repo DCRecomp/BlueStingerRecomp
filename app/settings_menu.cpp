@@ -16,25 +16,23 @@ namespace {
 std::string language_label(const std::string& lang) {
     if (lang == "pt-BR") return "Português (Brasil)";
     if (lang == "en-US" || lang == "en") return "English";
-    // 2026-11-24: os pacotes em espanhol, frances, russo, japones e chines. O menu da Remastered desenha com a Noto Sans, que nao
-    // tem os ideogramas: o japones e o chines aparecem com o nome em letras latinas
     if (lang == "es-ES" || lang == "es") return "Español";
     if (lang == "fr-FR" || lang == "fr") return "Français";
     if (lang == "ru-RU" || lang == "ru") return "Русский";
-    if (lang == "ja-JP" || lang == "ja") return "Nihongo (Japanese)";
-    if (lang == "zh-CN" || lang == "zh") return "Zhongwen (Chinese)";
+    if (lang == "ja-JP" || lang == "ja") return "日本語";
+    if (lang == "zh-CN" || lang == "zh") return "中文";
     return lang;
 }
 // Os nomes do controles.toml por extenso. Os botoes sao por posicao, com as letras do Xbox (as do proprio Dreamcast).
 struct Name {
     const char *id, *pt, *en;
 };
-std::string named(std::span<const Name> list, const std::string& id, bool english) {
+std::string named(std::span<const Name> list, const std::string& id, UiLang lang) {
     for (const Name& n : list)
-        if (id == n.id) return english ? n.en : n.pt;
+        if (id == n.id) return ui_text(lang, n.pt, n.en);
     return id;
 }
-std::string action_label(const std::string& id, bool english) {
+std::string action_label(const std::string& id, UiLang lang) {
     static constexpr Name names[] = {{"START", "Start", "Start"},
                                      {"UP", "Direcional: cima", "D-pad up"},
                                      {"DOWN", "Direcional: baixo", "D-pad down"},
@@ -47,9 +45,9 @@ std::string action_label(const std::string& id, bool english) {
                                      {"ANALOG_LEFT", "Andar: esquerda", "Move left"},
                                      {"ANALOG_RIGHT", "Andar: direita", "Move right"},
                                      {"CAMERA_CENTRALIZAR", "Centralizar câmera", "Recenter camera"}};
-    return named(names, id, english);
+    return named(names, id, lang);
 }
-std::string control_label(const std::string& id, bool gamepad, bool english) {
+std::string control_label(const std::string& id, bool gamepad, UiLang lang) {
     static constexpr Name keys[] = {{"UP", "Seta cima", "Up arrow"},           {"DOWN", "Seta baixo", "Down arrow"},
                                     {"LEFT", "Seta esquerda", "Left arrow"},   {"RIGHT", "Seta direita", "Right arrow"},
                                     {"SPACE", "Espaço", "Space"},              {"ENTER", "Enter", "Enter"},
@@ -72,7 +70,7 @@ std::string control_label(const std::string& id, bool gamepad, bool english) {
                                     {"dpdown", "D-pad baixo", "D-pad down"},
                                     {"dpleft", "D-pad esquerda", "D-pad left"},
                                     {"dpright", "D-pad direita", "D-pad right"}};
-    return gamepad ? named(pads, id, english) : named(keys, id, english);
+    return gamepad ? named(pads, id, lang) : named(keys, id, lang);
 }
 
 std::string pct(uint32_t v) { return std::to_string(v) + " %"; }
@@ -109,7 +107,7 @@ SettingsMenu::SettingsMenu(Preferences prefs, st::Capabilities caps, std::vector
     if (languages_.empty()) languages_.push_back("en-US");
 }
 
-bool SettingsMenu::english() const { return prefs_.subtitles.language.rfind("pt", 0) != 0; }
+UiLang SettingsMenu::lang() const { return ui_lang(prefs_.subtitles.language); }
 
 void SettingsMenu::open() { open_ = true, page_ = Page::Main, sel_ = 0; }
 void SettingsMenu::close() {
@@ -187,9 +185,9 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
         break;
     case Page::Graphics: {
         const auto& g   = prefs_.graphics;
-        const char* res[] = {"original (640x480)", "720p", "1080p", "1440p", "4K"};
+        const char* res[] = {L("original (640x480)", "original (640x480)"), "720p", "1080p", "1440p", "4K"};
         const char* win[] = {L("janela", "windowed"), L("tela cheia", "fullscreen"), L("sem bordas", "borderless")};
-        const char* flt[] = {"original", "bilinear", L("anisotrópica", "anisotropic")};
+        const char* flt[] = {L("original", "original"), "bilinear", L("anisotrópica", "anisotropic")};
         e.push_back({L("Renderizador", "Renderer"), g.vulkan ? "Vulkan" : L("software (processador, mais lento)", "software (CPU, slower)"), caps_.vulkan,
                      [](Preferences& p, int) { p.graphics.vulkan = !p.graphics.vulkan; }});
         // A "Predefinicao" saiu do menu (2026-10-23): com as opcoes individuais ela so mostrava "Personalizado". Cada
@@ -243,16 +241,16 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
                      [](Preferences& p, int d) { p.graphics.filter = cycle(p.graphics.filter, d, 3); }});
         // N9.8 fase 8.3 (D8-4): a linha do MSAA (avaliado e nao feito) virou a do antialiasing: a reducao por area na
         // apresentacao e as bordas da cena 3D (o HUD e as telas do jogo fora), so na Remastered com o Vulkan
-        const char* aa[] = {"original", L("redução por área", "area downscale"), L("área e bordas", "area and edges")};
-        e.push_back({"Antialiasing", vkOnly(f.antialiasing, aa[size_t(g.antialiasing)]), f.antialiasing && g.vulkan,
+        const char* aa[] = {L("original", "original"), L("redução por área", "area downscale"), L("área e bordas", "area and edges")};
+        e.push_back({L("Antialiasing", "Antialiasing"), vkOnly(f.antialiasing, aa[size_t(g.antialiasing)]), f.antialiasing && g.vulkan,
                      [](Preferences& p, int d) { p.graphics.antialiasing = cycle(p.graphics.antialiasing, d, 3); }});
         // N9.6 fase 5: as sombras aprimoradas (fase 4: a borda suave dos volumes e as sombras de contato) e a luz das fontes
         // (fase 3), so na Remastered com o Vulkan (Features::shadows e ::lighting); sem o recurso, "em breve"
-        e.push_back({L("Sombras", "Shadows"), vkOnly(f.shadows, g.shadows == st::Shadows::Original ? "original" : L("aprimoradas", "enhanced")),
+        e.push_back({L("Sombras", "Shadows"), vkOnly(f.shadows, g.shadows == st::Shadows::Original ? L("original", "original") : L("aprimoradas", "enhanced")),
                      f.shadows && g.vulkan, [](Preferences& p, int d) { p.graphics.shadows = cycle(p.graphics.shadows, d, 2); }});
         e.push_back({L("Iluminação aprimorada", "Enhanced lighting"), vkOnly(f.lighting, onoff(g.lighting)), f.lighting && g.vulkan,
                      [](Preferences& p, int) { p.graphics.lighting = !p.graphics.lighting; }});
-        const char* water[] = {"original", L("aprimorada", "enhanced"), L("alta", "high")};
+        const char* water[] = {L("original", "original"), L("aprimorada", "enhanced"), L("alta", "high")};
         e.push_back({L("Água", "Water"), vkOnly(f.water, water[size_t(g.water)]), f.water && g.vulkan,
                      [](Preferences& p, int d) { p.graphics.water = cycle(p.graphics.water, d, 3); }});
         e.push_back({L("Texturas HD", "HD textures"), vkOnly(f.hd_textures, onoff(g.hd_textures)), f.hd_textures && g.vulkan,
@@ -445,8 +443,8 @@ std::vector<SettingsMenu::Entry> SettingsMenu::entries() const {
         const bool recenter = prefs_.camera.mode != st::CameraMode::Original && prefs_.camera.r3_recenter;
         for (const auto& r : pad ? controls_.gamepad : controls_.keyboard) {
             std::string v;
-            for (const auto& c : r.controls) v += (v.empty() ? "" : ", ") + control_label(c, pad, english());
-            e.push_back({action_label(r.action, english()), v.empty() ? "-" : v, r.action != "CAMERA_CENTRALIZAR" || recenter, nullptr,
+            for (const auto& c : r.controls) v += (v.empty() ? "" : ", ") + control_label(c, pad, lang());
+            e.push_back({action_label(r.action, lang()), v.empty() ? "-" : v, r.action != "CAMERA_CENTRALIZAR" || recenter, nullptr,
                          [pad, action = r.action](SettingsMenu& m) {
                              m.wanted_         = {};
                              m.wanted_.kind    = MenuRequest::Kind::Bind;
@@ -640,14 +638,14 @@ MenuView SettingsMenu::view() const {
     v.title = titles[size_t(page_)];
     for (const auto& e : entries()) v.items.push_back({e.label, e.value, e.enabled, e.submenu});
     v.selected = sel_;
+    v.locale   = ui_lang_code(lang());
     v.help     = L("Setas / D-pad: navegar     ◀ ▶: alterar     Enter / A: escolher     Esc / B: voltar",
                    "Arrows / D-pad: navigate     ◀ ▶: change     Enter / A: select     Esc / B: back");
     if (pending_ == Pending::Display) {
         const int left = std::max(0, int(std::ceil(deadline_ - now_)));
-        v.prompt = english() ? "Keep this display setting? It reverts automatically in " + std::to_string(left) +
-                                   " s. (Enter/A = keep, Esc/B = undo)"
-                             : "Manter esta configuração de tela? Volta sozinha em " + std::to_string(left) +
-                                   " s. (Enter/A = manter, Esc/B = desfazer)";
+        v.prompt = ui_fill(L("Manter esta configuração de tela? Volta sozinha em {0} s. (Enter/A = manter, Esc/B = desfazer)",
+                             "Keep this display setting? It reverts automatically in {0} s. (Enter/A = keep, Esc/B = undo)"),
+                           std::to_string(left));
     }
     if (pending_ == Pending::Restore)
         v.prompt = L("Restaurar todas as configurações padrão? (Enter/A = sim, Esc/B = não)",
@@ -658,14 +656,15 @@ MenuView SettingsMenu::view() const {
     if (pending_ == Pending::Quit)
         v.prompt = L("Sair do jogo? O que não foi salvo será perdido. (Enter/A = sair, Esc/B = ficar)",
                      "Quit the game? Unsaved progress will be lost. (Enter/A = quit, Esc/B = stay)");
-    if (pending_ == Pending::Notice) v.prompt = english() ? noticeEn_ : noticePt_;
+    if (pending_ == Pending::Notice) v.prompt = L(noticePt_.c_str(), noticeEn_.c_str());
     if (pending_ == Pending::Capture) {
         const std::string left = std::to_string(std::max(0, int(std::ceil(deadline_ - now_))));
-        const std::string what = action_label(wanted_.action, english());
-        v.prompt = english() ? (wanted_.gamepad ? "Press the new button for \"" : "Press the new key for \"") + what + "\". " + left +
-                                   " s (Esc = cancel)"
-                             : (wanted_.gamepad ? "Aperte o novo botão para \"" : "Aperte a nova tecla para \"") + what + "\". " + left +
-                                   " s (Esc = cancelar)";
+        const std::string what = action_label(wanted_.action, lang());
+        v.prompt = ui_fill(wanted_.gamepad ? L("Aperte o novo botão para \"{0}\". {1} s (Esc = cancelar)",
+                                               "Press the new button for \"{0}\". {1} s (Esc = cancel)")
+                                           : L("Aperte a nova tecla para \"{0}\". {1} s (Esc = cancelar)",
+                                               "Press the new key for \"{0}\". {1} s (Esc = cancel)"),
+                           what, left);
     }
     return v;
 }

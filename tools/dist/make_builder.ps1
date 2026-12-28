@@ -176,6 +176,7 @@ Copy-Item -LiteralPath (Join-Path $build "_deps\tomlplusplus-src\LICENSE") -Dest
 Copy-Item -LiteralPath (Join-Path $ftSrc "LICENSE.TXT") -Destination "$stage\licencas\FreeType-LICENSE.txt"  # N9.2
 Copy-Item -LiteralPath (Join-Path $ftSrc "docs\FTL.TXT") -Destination "$stage\licencas\FreeType-FTL.txt"
 Copy-Item -LiteralPath (Join-Path $repo "third_party\fonts\noto-sans\OFL.txt") -Destination "$stage\licencas\NotoSans-OFL-1.1.txt"
+Copy-Item -LiteralPath (Join-Path $repo "third_party\fonts\noto-sans-cjk\OFL.txt") -Destination "$stage\licencas\NotoSansCJK-OFL-1.1.txt"
 Copy-Item -LiteralPath (Join-Path $repo "third_party\pl_mpeg\LICENSE") -Destination "$stage\licencas\pl_mpeg-MIT.txt"  # N5: decodificador MPEG-1 do conversor de filmes
 Copy-Item -LiteralPath (Join-Path $repo "third_party\dr_libs\LICENSE") -Destination "$stage\licencas\dr_flac-MIT0.txt"  # N6: FLAC de mods
 Copy-Item -LiteralPath (Join-Path $repo "third_party\stb\LICENSE") -Destination "$stage\licencas\stb_image-dominio-publico-ou-MIT.txt"  # N9.8 fase 8.2

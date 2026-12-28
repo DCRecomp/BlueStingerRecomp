@@ -6,7 +6,7 @@
 //
 // O layout segue as regras que o desenho do Windows usa do DirectWrite: tamanho em pixels de em (DIP a 96 dpi), altura de linha
 // pelas metricas da fonte (ascendente + descendente + espaco entre linhas), quebra nas palavras e, se uma palavra nao cabe
-// sozinha, dentro dela; espacos no fim da linha nao contam no alinhamento; alinhamento horizontal e vertical na caixa, sem
+// sozinha, dentro dela (japones e chines: entre os ideogramas, sem comecar a linha por pontuacao); espacos no fim da linha nao contam no alinhamento; alinhamento horizontal e vertical na caixa, sem
 // cortar o que passar dela. A fonte e outra (a Segoe UI e da Microsoft), entao a forma das letras e a largura mudam um pouco.
 #include <cstdint>
 #include <memory>
@@ -71,6 +71,8 @@ public:
     virtual TextMetrics measure(std::u32string_view text, const TextStyle& st, float boxW, float boxH) = 0;
     virtual TextMetrics draw(Canvas& c, std::u32string_view text, const TextStyle& st, const Box& box, const Color& color) = 0;
     virtual bool        has_glyph(char32_t ch, Weight w) = 0;
+    // O idioma do texto ("ja-JP", "zh-CN"): qual das fontes de ideogramas vem primeiro (a forma de varios muda entre os dois)
+    virtual void        set_language(std::string_view bcp47) = 0;
     virtual std::string describe() const = 0;  // versao do FreeType e das fontes (registro)
 };
 

@@ -12,8 +12,8 @@ std::optional<Perfil> Interface::mais_recente(const std::vector<Perfil>& perfis)
     return r;
 }
 
-std::string Interface::data_texto(int64_t unix, bool ingles) {
-    if (unix <= 0) return ingles ? "date unknown" : "data desconhecida";
+std::string Interface::data_texto(int64_t unix, UiLang idioma) {
+    if (unix <= 0) return ui_text(idioma, "data desconhecida", "date unknown");
     const std::time_t t = std::time_t(unix);
     std::tm           tm{};
 #ifdef _WIN32
@@ -22,14 +22,17 @@ std::string Interface::data_texto(int64_t unix, bool ingles) {
     localtime_r(&t, &tm);
 #endif
     char b[32];
-    // pt-BR: dd/mm/aaaa hh:mm; en-US: aaaa-mm-dd hh:mm (sem ambiguidade de dia e mes)
-    if (ingles) std::strftime(b, sizeof b, "%Y-%m-%d %H:%M", &tm);
-    else std::strftime(b, sizeof b, "%d/%m/%Y %H:%M", &tm);
+    // en: aaaa-mm-dd (sem ambiguidade de dia e mes); pt, es e fr: dd/mm/aaaa; ru: dd.mm.aaaa; ja e zh: aaaa/mm/dd
+    const char* f = idioma == UiLang::En                             ? "%Y-%m-%d %H:%M"
+                    : idioma == UiLang::Ru                           ? "%d.%m.%Y %H:%M"
+                    : idioma == UiLang::Ja || idioma == UiLang::Zh   ? "%Y/%m/%d %H:%M"
+                                                                     : "%d/%m/%Y %H:%M";
+    std::strftime(b, sizeof b, f, &tm);
     return b;
 }
 
 std::string Interface::rotulo_perfil(const Perfil& p) const {
-    return std::string(L("Perfil ", "Profile ")) + std::to_string(p.arquivo + 1);
+    return ui_fill(L("Perfil {0}", "Profile {0}"), std::to_string(p.arquivo + 1));
 }
 
 bool Interface::tem_perfil() const { return mais_recente(perfis_).has_value(); }
@@ -96,7 +99,7 @@ std::vector<Interface::Entrada> Interface::entradas() const {
     case Tela::Inicial:
         r.push_back({Item::NovoJogo, L("Novo jogo", "New game"), ""});
         r.push_back({Item::Continuar, L("Continuar", "Continue"),
-                     recente ? rotulo_perfil(*recente) + "  \xC2\xB7  " + data_texto(recente->gravado, ingles_)
+                     recente ? rotulo_perfil(*recente) + "  \xC2\xB7  " + data_texto(recente->gravado, idioma_)
                              : L("Nenhum perfil gravado", "No saved profile"),
                      bool(recente)});
         r.push_back({Item::Carregar, L("Carregar", "Load"), "", tem_perfil()});
@@ -118,7 +121,7 @@ std::vector<Interface::Entrada> Interface::entradas() const {
     case Tela::Perfis:
         for (const auto& p : perfis_) {
             Entrada e{Item::Perfil, rotulo_perfil(p),
-                      p.valido ? data_texto(p.gravado, ingles_) : L("Arquivo danificado", "Damaged file"), p.valido};
+                      p.valido ? data_texto(p.gravado, idioma_) : L("Arquivo danificado", "Damaged file"), p.valido};
             e.arquivo = p.arquivo;
             r.push_back(e);
         }
@@ -130,7 +133,7 @@ std::vector<Interface::Entrada> Interface::entradas() const {
             for (const auto& q : perfis_)
                 if (q.arquivo == n) p = &q;
             Entrada e{Item::Gravar, rotulo_perfil(Perfil{n}),
-                      !p ? L("Vazio", "Empty") : p->valido ? data_texto(p->gravado, ingles_) : L("Arquivo danificado", "Damaged file")};
+                      !p ? L("Vazio", "Empty") : p->valido ? data_texto(p->gravado, idioma_) : L("Arquivo danificado", "Damaged file")};
             e.arquivo = n;
             r.push_back(e);
         }
@@ -188,8 +191,9 @@ void Interface::confirmar_entrada(const Entrada& e) {
             break;
         }
         aConfirmar_ = Saida{Pedido::Salvar, e.arquivo};
-        pergunta_   = std::string(L("Gravar por cima do ", "Overwrite ")) + rotulo_perfil(Perfil{e.arquivo}) +
-                    L("? O save que est\xC3\xA1 nele ser\xC3\xA1 substitu\xC3\xAD" "do.", "? The save in it will be replaced.");
+        pergunta_   = ui_fill(L("Gravar por cima do Perfil {0}? O save que est\xC3\xA1 nele ser\xC3\xA1 substitu\xC3\xAD" "do.",
+                                "Overwrite Profile {0}? The save in it will be replaced."),
+                              std::to_string(e.arquivo + 1));
         ir(Tela::Confirmar);
         break;
     }
@@ -253,6 +257,7 @@ std::optional<Saida> Interface::tomar() {
 
 Vista Interface::vista() const {
     Vista v;
+    v.locale = ui_lang_code(idioma_);
     v.tela      = tela_;
     v.sobreTitulo = origem_ == Tela::Inicial;
     for (const auto& e : entradas()) v.itens.push_back({e.rotulo, e.detalhe, e.ativo, e.destrutivo});

@@ -245,7 +245,8 @@ std::vector<std::wstring> dependency_args(const fs::path& kit, const fs::path& s
 std::vector<std::pair<fs::path, std::wstring>> extra_licenses(const fs::path& kit, const fs::path& sdl3) {
     const fs::path ft = freetype_dir(kit, sdl3);
     return {{ft / L"LICENSE.TXT", L"FreeType-LICENSE.txt"}, {ft / L"docs" / L"FTL.TXT", L"FreeType-FTL.txt"},
-            {kit / L"third_party" / L"fonts" / L"noto-sans" / L"OFL.txt", L"NotoSans-OFL-1.1.txt"}};
+            {kit / L"third_party" / L"fonts" / L"noto-sans" / L"OFL.txt", L"NotoSans-OFL-1.1.txt"},
+            {kit / L"third_party" / L"fonts" / L"noto-sans-cjk" / L"OFL.txt", L"NotoSansCJK-OFL-1.1.txt"}};
 }
 
 void make_executable(const fs::path&) {}

@@ -32,6 +32,8 @@ public:
     // O item (e a parte) no ponto (x, y) da ultima camada desenhada.
     std::optional<MenuHit> hit(float x, float y) const;
     uint64_t               version() const;  // muda a cada camada redesenhada
+    // Os textos da ultima camada que nao couberam nem na menor letra (testes)
+    const std::vector<std::string>& clipped() const;
 
 private:
     struct Impl;

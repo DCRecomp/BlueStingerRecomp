@@ -58,12 +58,14 @@ struct MenuOverlay::Impl {
         Rect row, dec, inc;
     };
     std::vector<Row> rows;
+    std::vector<std::string> clipped;
 };
 
 MenuOverlay::MenuOverlay() : impl_(std::make_unique<Impl>()) {}
 MenuOverlay::~MenuOverlay() = default;
 bool     MenuOverlay::ok() const { return impl_->engine.ok(); }
 uint64_t MenuOverlay::version() const { return impl_->version; }
+const std::vector<std::string>& MenuOverlay::clipped() const { return impl_->clipped; }
 
 const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, uint32_t h, float cx, float cy, float cw, float ch) {
     Impl&             m = *impl_;
@@ -71,10 +73,11 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
     if (k == m.last && m.buf.size() == size_t(w) * h) return m.buf;
     m.last = k, ++m.version;
     m.buf.assign(size_t(w) * h, 0u);
-    m.rows.clear();
+    m.rows.clear(), m.clipped.clear();
     if (!ok() || !w || !h) return m.buf;
 
     tx::TextEngine& e = m.engine;
+    e.set_language(v.locale);
     tx::Canvas      c(m.buf, w, h);
     const float     size = std::max(12.0f, ch * 0.032f);
     auto style = [&](float px, tx::Weight wt, tx::HAlign a, tx::VAlign va) {
@@ -96,7 +99,22 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
     auto        text = [&](const std::string& s, const tx::TextStyle& st, const Rect& r, const tx::Color& col) {
         e.draw(c, tx::from_utf8(s), st, r.box(), col);
     };
-    text(v.title, fTitle, {panel.l + pad, panel.t + pad * 0.5f, panel.r - pad, panel.t + pad * 0.5f + size * 2.0f}, cText);
+    // um texto da interface: o que nao cabe (numa linha so, ou na altura da caixa) usa uma letra menor, como no Windows
+    enum class Fit { Line, Box };
+    auto fitted = [&](const std::string& s, tx::TextStyle st, const Rect& r, const tx::Color& col, Fit how) {
+        const auto  u    = tx::from_utf8(s);
+        const float full = st.size;
+        auto        fits = [&] {
+            const tx::TextMetrics t = e.measure(u, st, r.r - r.l, r.b - r.t);
+            return how == Fit::Line ? t.lines <= 1 && t.width <= r.r - r.l : t.height <= r.b - r.t;
+        };
+        float scale = 1;
+        bool  good  = fits();
+        while (!good && scale > 0.65f) scale -= 0.05f, st.size = full * scale, good = fits();
+        if (!good) m.clipped.push_back(s);
+        e.draw(c, u, st, r.box(), col);
+    };
+    fitted(v.title, fTitle, {panel.l + pad, panel.t + pad * 0.5f, panel.r - pad, panel.t + pad * 0.5f + size * 2.0f}, cText, Fit::Line);
     const float listTop = panel.t + pad * 0.5f + size * 2.4f, footerH = size * 1.6f;
     const float listBot = panel.b - footerH - pad * 0.5f, rowH = size * 1.7f;
     const int   fit     = std::max(1, int((listBot - listTop) / rowH));
@@ -108,14 +126,14 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
         const Rect      row{panel.l + pad * 0.5f, y, panel.r - pad * 0.5f, y + rowH};
         if (i == v.selected) c.fill_round_rect({row.l, row.t + 2, row.r, row.b - 2}, size * 0.3f, cSel);
         const tx::Color& tb = it.enabled ? cText : cDim;
-        text(it.label, fItem, {row.l + pad * 0.5f, row.t, row.l + (row.r - row.l) * 0.5f, row.b}, tb);
+        fitted(it.label, fItem, {row.l + pad * 0.5f, row.t, row.l + (row.r - row.l) * 0.5f, row.b}, tb, Fit::Line);
         Impl::Row hr{i, row, {}, {}};
         if (it.submenu) {  // abre outra pagina: ">" na ponta, o valor (se houver) so informativo, sem setas
             const float vr = row.r - pad * 0.5f, aw = size * 1.2f, vl = row.l + (row.r - row.l) * 0.5f;
             text("\xE2\x80\xBA", fTitle, {vr - aw, row.t, vr, row.b}, it.enabled ? cAccent : cDim);  // U+203A
             if (!it.value.empty())
-                text(it.value, style(size, tx::Weight::Normal, tx::HAlign::Trailing, tx::VAlign::Center),
-                     {vl + aw, row.t, vl + aw + (vr - vl - 2.4f * aw), row.t + rowH}, cDim);
+                fitted(it.value, style(size, tx::Weight::Normal, tx::HAlign::Trailing, tx::VAlign::Center),
+                     {vl + aw, row.t, vl + aw + (vr - vl - 2.4f * aw), row.t + rowH}, cDim, Fit::Line);
         } else if (!it.value.empty()) {
             const float vl = row.l + (row.r - row.l) * 0.5f, vr = row.r - pad * 0.5f, aw = size * 1.2f;
             if (it.enabled) {
@@ -123,21 +141,21 @@ const std::vector<uint32_t>& MenuOverlay::layer(const MenuView& v, uint32_t w, u
                 arrow(c, Arrow::Left, hr.dec, size, cAccent);
                 arrow(c, Arrow::Right, hr.inc, size, cAccent);
             }
-            text(it.value, style(size, tx::Weight::Normal, tx::HAlign::Center, tx::VAlign::Center),
-                 {vl + aw, row.t, vl + aw + (vr - vl - 2 * aw), row.t + rowH}, tb);
+            fitted(it.value, style(size, tx::Weight::Normal, tx::HAlign::Center, tx::VAlign::Center),
+                 {vl + aw, row.t, vl + aw + (vr - vl - 2 * aw), row.t + rowH}, tb, Fit::Line);
         }
         m.rows.push_back(hr);
     }
     if (first > 0) arrow(c, Arrow::Up, {panel.l, listTop - size * 0.9f, panel.r, listTop}, fSmall.size, cDim);
     if (first + fit < n) arrow(c, Arrow::Down, {panel.l, listBot, panel.r, listBot + size * 0.9f}, fSmall.size, cDim);
-    text(v.help, fSmall, {panel.l, panel.b - footerH, panel.r, panel.b - pad * 0.2f}, cDim);
+    fitted(v.help, fSmall, {panel.l, panel.b - footerH, panel.r, panel.b - pad * 0.2f}, cDim, Fit::Line);
     if (!v.prompt.empty()) {  // confirmacao por cima de tudo
         const float bw = pw * 0.86f, bh = size * 4.2f;
         const Rect  box{cx + (cw - bw) / 2, cy + (ch - bh) / 2, cx + (cw + bw) / 2, cy + (ch + bh) / 2};
         c.fill_round_rect(box.box(), size * 0.4f, cBox);
         c.stroke_round_rect(box.box(), size * 0.4f, 2, cAccent);
-        text(v.prompt, style(size, tx::Weight::Normal, tx::HAlign::Center, tx::VAlign::Center),
-             {box.l + pad, box.t, box.l + pad + (box.r - box.l - 2 * pad), box.b}, cText);
+        fitted(v.prompt, style(size, tx::Weight::Normal, tx::HAlign::Center, tx::VAlign::Center),
+             {box.l + pad, box.t, box.l + pad + (box.r - box.l - 2 * pad), box.b}, cText, Fit::Box);
         m.rows.clear();  // com a pergunta aberta, o mouse so confirma (clique) ou volta (botao direito)
     }
     return m.buf;

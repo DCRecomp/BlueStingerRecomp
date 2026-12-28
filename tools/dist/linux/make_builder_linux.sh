@@ -108,6 +108,7 @@ cp "$sdl3/LICENSE.txt" "$L/SDL3-zlib.txt"
 cp "$deps/tomlplusplus/LICENSE" "$L/tomlplusplus-MIT.txt"
 cp "$deps/freetype/LICENSE.TXT" "$L/FreeType-LICENSE.txt"; cp "$deps/freetype/docs/FTL.TXT" "$L/FreeType-FTL.txt"
 cp "$K/third_party/fonts/noto-sans/OFL.txt" "$L/NotoSans-OFL-1.1.txt"
+cp "$K/third_party/fonts/noto-sans-cjk/OFL.txt" "$L/NotoSansCJK-OFL-1.1.txt"
 cp "$K/third_party/pl_mpeg/LICENSE" "$L/pl_mpeg-MIT.txt"
 cp "$K/third_party/dr_libs/LICENSE" "$L/dr_flac-MIT0.txt"
 cp "$K/third_party/stb/LICENSE" "$L/stb_image-dominio-publico-ou-MIT.txt"  # N9.8 fase 8.2: o PNG das texturas HD de mods

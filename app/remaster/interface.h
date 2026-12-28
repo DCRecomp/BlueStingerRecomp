@@ -51,13 +51,14 @@ struct Vista {
     int                    selecionado = 0;
     std::string            texto;      // paragrafo (Extras, Aguarde, Erro, a pergunta da confirmacao)
     std::string            dica;       // a linha de ajuda do rodape
+    std::string            locale;     // o idioma dos textos (a forma dos ideogramas)
 };
 
 class Interface {
 public:
-    explicit Interface(bool ingles = false) : ingles_(ingles) {}
-    void set_ingles(bool on) { ingles_ = on; }
-    bool ingles() const { return ingles_; }
+    explicit Interface(UiLang idioma = UiLang::Pt) : idioma_(idioma) {}
+    void set_idioma(UiLang l) { idioma_ = l; }
+    UiLang idioma() const { return idioma_; }
     void set_gravacao(bool disponivel, bool ativa) { gravacao_ = disponivel, gravando_ = ativa; }  // a gravacao de problema
     void set_versao(std::string v) { versao_ = std::move(v); }
 
@@ -79,9 +80,9 @@ public:
 
     // O perfil de "Continuar": o valido gravado mais recente (empate: o arquivo menor)
     static std::optional<Perfil> mais_recente(const std::vector<Perfil>& perfis);
-    // Texto da data de um perfil (dd/mm/aaaa hh:mm, horario local) e o rotulo dele ("Perfil 1")
+    // Texto da data de um perfil (na ordem do idioma, horario local) e o rotulo dele ("Perfil 1")
     std::string rotulo_perfil(const Perfil& p) const;
-    static std::string data_texto(int64_t unix, bool ingles);
+    static std::string data_texto(int64_t unix, UiLang idioma);
 
 private:
     enum class Item : uint8_t { NovoJogo, Continuar, Carregar, Configuracoes, Extras, Sair, Retomar, Salvar, MenuPrincipal,
@@ -95,10 +96,11 @@ private:
     std::vector<Entrada> entradas() const;
     void                 confirmar_entrada(const Entrada& e);
     void                 ir(Tela t);
-    const char*          L(const char* pt, const char* en) const { return ingles_ ? en : pt; }
+    const char*          L(const char* pt, const char* en) const { return ui_text(idioma_, pt, en); }
     bool                 tem_perfil() const;
 
-    bool                  ingles_ = false, gravacao_ = false, gravando_ = false;
+    UiLang                idioma_ = UiLang::Pt;
+    bool                  gravacao_ = false, gravando_ = false;
     std::string           versao_;
     Tela                  tela_ = Tela::Fechada, origem_ = Tela::Fechada;
     std::vector<Perfil>   perfis_;

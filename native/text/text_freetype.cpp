@@ -210,6 +210,15 @@ namespace {
 
 bool isSpace(char32_t c) { return c == U' ' || c == U'\t' || c == U'　'; }
 
+// Japones e chines nao tem espacos: a linha pode quebrar entre dois caracteres, menos antes de pontuacao que fecha, kana
+// pequeno ou prolongamento, e depois de aspas e parenteses que abrem.
+bool breakBetween(char32_t a, char32_t b) {
+    if ((a < 0x2E80 && b < 0x2E80) || isSpace(a) || isSpace(b)) return false;
+    static constexpr std::u32string_view noStart = U"、。，．：；！？）」』】》〉”’…‥・ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々,.:;!?)]}%",
+                                         noEnd   = U"（「『【《〈“‘([{";
+    return noStart.find(b) == noStart.npos && noEnd.find(a) == noEnd.npos;
+}
+
 class FreeTypeEngine final : public TextEngine {
 public:
     FreeTypeEngine() {
@@ -217,7 +226,7 @@ public:
             lib_ = nullptr;
             return;
         }
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < kEmbeddedFonts; ++i) {
             const FontBlob f = embedded_font(i);
             if (f.data) load(i, f.data, f.data + f.size);
         }
@@ -233,12 +242,17 @@ public:
     std::string describe() const override {
         FT_Int a = 0, b = 0, c = 0;
         if (lib_) FT_Library_Version(lib_, &a, &b, &c);
-        return "FreeType " + std::to_string(a) + "." + std::to_string(b) + "." + std::to_string(c) + ", Noto Sans 2.015";
+        return "FreeType " + std::to_string(a) + "." + std::to_string(b) + "." + std::to_string(c) + ", Noto Sans 2.015, Noto Sans JP/SC (parcial)";
     }
 
     bool has_glyph(char32_t ch, Weight w) override {
         const std::lock_guard<std::mutex> g(m_);
-        return ok() && FT_Get_Char_Index(faces_[idx(w)], FT_ULong(ch)) != 0;
+        return ok() && find(ch, w).gi != 0;
+    }
+
+    void set_language(std::string_view l) override {
+        const std::lock_guard<std::mutex> g(m_);
+        chinese_ = l.substr(0, 2) == "zh";
     }
 
     TextMetrics measure(std::u32string_view text, const TextStyle& st, float boxW, float boxH) override {
@@ -254,13 +268,12 @@ public:
         const float       boxW = box.r - box.l, boxH = box.b - box.t;
         const Layout      l    = layout(text, st, boxW);
         const TextMetrics m    = metrics(l, st, boxW, boxH);
-        FT_Face           f    = faces_[idx(st.weight)];
         for (size_t li = 0; li < l.lines.size(); ++li) {
             const Line& ln = l.lines[li];
             double      x  = box.l + alignX(ln.width, st.align, boxW);
             const double y = box.t + m.top + l.asc + double(li) * l.lineH;  // linha de base
             for (size_t i = ln.begin; i < ln.end; ++i) {
-                if (!isSpace(text[i])) glyph(c, f, st, l.gi[i], x, y, color);
+                if (!isSpace(text[i])) glyph(c, l.face[i], st, l.gi[i], x, y, color);
                 x += l.adv[i];
             }
         }
@@ -276,6 +289,7 @@ private:
         std::vector<Line>     lines;
         std::vector<double>   adv;
         std::vector<FT_UInt>  gi;
+        std::vector<int>      face;
         double                asc = 0, lineH = 0;
         uint32_t              missing = 0;
     };
@@ -286,34 +300,49 @@ private:
 
     static int idx(Weight w) { return w == Weight::SemiBold ? 1 : 0; }
 
+    struct Found {
+        int     face;
+        FT_UInt gi;
+    };
+    // a Noto Sans primeiro; o que ela nao tem vem da fonte de ideogramas do idioma, depois da outra
+    Found find(char32_t ch, Weight w) const {
+        const int i = idx(w), order[3] = {i, (chinese_ ? 4 : 2) + i, (chinese_ ? 2 : 4) + i};
+        for (int k : order)
+            if (const FT_UInt gi = faces_[k] ? FT_Get_Char_Index(faces_[k], FT_ULong(ch)) : 0) return {k, gi};
+        return {i, 0};
+    }
+
     void load(int i, const unsigned char* b, const unsigned char* e) {
         FT_Face f = nullptr;
         if (!FT_New_Memory_Face(lib_, b, FT_Long(e - b), 0, &f)) faces_[i] = f;
     }
 
-    void setSize(FT_Face f, float px) {
+    void setSize(int i, float px) {
+        FT_Face          f = faces_[i];
         const FT_F26Dot6 s = FT_F26Dot6(std::lround(double(px) * 64.0));
-        if (f->size && f->size->metrics.x_ppem && sizeOf_[f == faces_[1]] == s) return;
+        if (f->size && f->size->metrics.x_ppem && sizeOf_[i] == s) return;
         FT_Set_Char_Size(f, 0, s, 72, 72);  // 1 ponto = 1 pixel: o em tem `px` pixels
-        sizeOf_[f == faces_[1]] = s;
+        sizeOf_[i] = s;
     }
 
     Layout layout(std::u32string_view text, const TextStyle& st, float boxW) {
         Layout  l;
         FT_Face f = faces_[idx(st.weight)];
-        setSize(f, st.size);
+        setSize(idx(st.weight), st.size);
         const double em = double(st.size) / f->units_per_EM;
         l.asc           = f->ascender * em;
         l.lineH         = f->height * em;  // ascendente - descendente + espaco entre linhas (hhea)
         l.adv.resize(text.size());
         l.gi.resize(text.size());
+        l.face.resize(text.size(), idx(st.weight));
         for (size_t i = 0; i < text.size(); ++i) {
             if (text[i] == U'\n' || text[i] == U'\r') continue;
-            FT_UInt gi = FT_Get_Char_Index(f, FT_ULong(text[i]));
+            const auto [face, gi] = find(text[i], st.weight);
+            if (face != l.face[i]) setSize(face, st.size);
             if (!gi && !isSpace(text[i])) ++l.missing;
             FT_Fixed a = 0;
-            FT_Get_Advance(f, gi, FT_LOAD_NO_HINTING, &a);
-            l.gi[i] = gi, l.adv[i] = double(a) / 65536.0;
+            FT_Get_Advance(faces_[face], gi, FT_LOAD_NO_HINTING, &a);
+            l.face[i] = face, l.gi[i] = gi, l.adv[i] = double(a) / 65536.0;
         }
         auto trimmed = [&](size_t b, size_t e) {
             while (e > b && isSpace(text[e - 1])) --e;
@@ -332,6 +361,7 @@ private:
             double w  = 0;
             for (size_t i = p; i < lineEnd;) {
                 const char32_t ch = text[i];
+                if (i > ls && breakBetween(text[i - 1], ch)) brk = i;
                 if (wrap && !isSpace(ch) && i > ls && w + l.adv[i] > double(boxW) + 1e-3) {
                     const size_t cut = (brk != std::u32string_view::npos && brk > ls) ? brk : i;  // na palavra, ou dentro dela
                     l.lines.push_back({ls, cut, trimmed(ls, cut)});
@@ -376,16 +406,18 @@ private:
         return m;
     }
 
-    void glyph(Canvas& c, FT_Face f, const TextStyle& st, FT_UInt gi, double x, double y, const Color& color) {
+    void glyph(Canvas& c, int face, const TextStyle& st, FT_UInt gi, double x, double y, const Color& color) {
+        FT_Face f = faces_[face];
         int ix = int(std::floor(x)), iy = int(std::floor(y));
         int sx = int(std::lround((x - ix) * 4)), sy = int(std::lround((y - iy) * 4));
         if (sx == 4) sx = 0, ++ix;
         if (sy == 4) sy = 0, ++iy;
-        const auto key = std::make_tuple(idx(st.weight), sizeOf_[f == faces_[1]], gi, sx, sy);
+        const auto key = std::make_tuple(face, FT_F26Dot6(std::lround(double(st.size) * 64.0)), gi, sx, sy);
         auto       it  = cache_.find(key);
         if (it == cache_.end()) {
             if (cache_.size() > 8192) cache_.clear();
             Bitmap b;
+            setSize(face, st.size);
             if (!FT_Load_Glyph(f, gi, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) && f->glyph->format == FT_GLYPH_FORMAT_OUTLINE) {
                 FT_Outline_Translate(&f->glyph->outline, sx * 16, -sy * 16);  // y do FreeType sobe; o da tela desce
                 if (!FT_Render_Glyph(f->glyph, FT_RENDER_MODE_NORMAL)) {
@@ -406,8 +438,9 @@ private:
 
     std::mutex                                                   m_;
     FT_Library                                                   lib_ = nullptr;
-    FT_Face                                                      faces_[2] = {};
-    FT_F26Dot6                                                   sizeOf_[2] = {};
+    FT_Face                                                      faces_[kEmbeddedFonts] = {};
+    FT_F26Dot6                                                   sizeOf_[kEmbeddedFonts] = {};
+    bool                                                         chinese_ = false;
     std::map<std::tuple<int, FT_F26Dot6, FT_UInt, int, int>, Bitmap> cache_;
 };
 

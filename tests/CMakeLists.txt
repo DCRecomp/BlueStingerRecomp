@@ -219,6 +219,13 @@ target_include_directories(bs_remaster_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(bs_remaster_tests PRIVATE bs_app_core)
 add_test(NAME remaster COMMAND bs_remaster_tests)
 
+# Os textos da interface nos sete idiomas: tabela completa, fonte, menu da Original, avisos e a janela do F5
+add_executable(bs_idiomas_tests unit/main.cpp unit/test_idiomas.cpp)
+target_include_directories(bs_idiomas_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/unit)
+target_compile_definitions(bs_idiomas_tests PRIVATE BS_APP_DIR="${PROJECT_SOURCE_DIR}/app")
+target_link_libraries(bs_idiomas_tests PRIVATE bs_app_core)
+add_test(NAME idiomas COMMAND bs_idiomas_tests)
+
 # Usa a imagem do usuario se BS_DISC_IMAGE estiver definido; senao, SKIP.
 add_executable(bs_real_disc_test data/test_real_disc.cpp)
 target_link_libraries(bs_real_disc_test PRIVATE bs_disc)

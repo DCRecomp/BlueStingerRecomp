@@ -39,18 +39,26 @@ FetchContent_MakeAvailable(freetype)
 set_property(TARGET freetype PROPERTY COMPILE_OPTIONS -w)  # codigo de terceiros sem alteracoes
 set(BS_FONT_REGULAR  ${PROJECT_SOURCE_DIR}/third_party/fonts/noto-sans/NotoSans-Regular.ttf)
 set(BS_FONT_SEMIBOLD ${PROJECT_SOURCE_DIR}/third_party/fonts/noto-sans/NotoSans-SemiBold.ttf)
+# japones e chines: so os caracteres usados (tools/dev/fontes_cjk.py)
+set(_bs_cjk ${PROJECT_SOURCE_DIR}/third_party/fonts/noto-sans-cjk)
+set(BS_FONT_JP_REGULAR  ${_bs_cjk}/BSMenuJP-Regular.ttf)
+set(BS_FONT_JP_SEMIBOLD ${_bs_cjk}/BSMenuJP-SemiBold.ttf)
+set(BS_FONT_SC_REGULAR  ${_bs_cjk}/BSMenuSC-Regular.ttf)
+set(BS_FONT_SC_SEMIBOLD ${_bs_cjk}/BSMenuSC-SemiBold.ttf)
+set(_bs_fonts ${BS_FONT_REGULAR} ${BS_FONT_SEMIBOLD} ${BS_FONT_JP_REGULAR} ${BS_FONT_JP_SEMIBOLD} ${BS_FONT_SC_REGULAR} ${BS_FONT_SC_SEMIBOLD})
 if(WIN32)
   # o MSVC nao monta o .incbin: as fontes viram vetores C++ gerados na configuracao (text/fonts_embed.cmake)
   set(_bs_fonts_cpp ${CMAKE_CURRENT_BINARY_DIR}/fonts_embed.cpp)
   add_custom_command(OUTPUT ${_bs_fonts_cpp}
-    COMMAND ${CMAKE_COMMAND} -DREGULAR=${BS_FONT_REGULAR} -DSEMIBOLD=${BS_FONT_SEMIBOLD} -DOUT=${_bs_fonts_cpp}
+    COMMAND ${CMAKE_COMMAND} -DREGULAR=${BS_FONT_REGULAR} -DSEMIBOLD=${BS_FONT_SEMIBOLD} -DJP_REGULAR=${BS_FONT_JP_REGULAR}
+            -DJP_SEMIBOLD=${BS_FONT_JP_SEMIBOLD} -DSC_REGULAR=${BS_FONT_SC_REGULAR} -DSC_SEMIBOLD=${BS_FONT_SC_SEMIBOLD} -DOUT=${_bs_fonts_cpp}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/text/fonts_embed.cmake
-    DEPENDS ${BS_FONT_REGULAR} ${BS_FONT_SEMIBOLD} ${CMAKE_CURRENT_SOURCE_DIR}/text/fonts_embed.cmake VERBATIM)
+    DEPENDS ${_bs_fonts} ${CMAKE_CURRENT_SOURCE_DIR}/text/fonts_embed.cmake VERBATIM)
   add_library(bs_native_text STATIC text/text_freetype.cpp ${_bs_fonts_cpp})
 else()
   enable_language(ASM)
   configure_file(text/fonts_embed.S.in ${CMAKE_CURRENT_BINARY_DIR}/fonts_embed.S @ONLY)
-  set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/fonts_embed.S PROPERTIES OBJECT_DEPENDS "${BS_FONT_REGULAR};${BS_FONT_SEMIBOLD}")
+  set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/fonts_embed.S PROPERTIES OBJECT_DEPENDS "${_bs_fonts}")
   add_library(bs_native_text STATIC text/text_freetype.cpp text/fonts_embed_posix.cpp ${CMAKE_CURRENT_BINARY_DIR}/fonts_embed.S)
 endif()
 target_link_libraries(bs_native_text PUBLIC bs_native_api PRIVATE freetype)

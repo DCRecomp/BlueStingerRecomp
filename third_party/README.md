@@ -18,10 +18,11 @@ projeto (ver LEGAL.md).
 | libogg + libvorbis | BSD-3 (Xiph.Org) | OGG/Vorbis de mods de áudio, só a decodificação (`third_party/xiph`) | N6 |
 | FreeType 2.13.3 | FTL (FreeType License; o projeto escolhe a FTL da licença dupla FTL/GPLv2) | texto do menu e das legendas no Linux; FetchContent da tag `VER-2-13-3`, sem zlib, PNG, bzip2, Brotli nem HarfBuzz. Só no build do Linux | N9-L |
 | Noto Sans 2.015 (Regular e SemiBold) | SIL OFL 1.1 | fonte do texto no Linux, embutida no executável (`third_party/fonts/noto-sans`, com o `OFL.txt`) | N9-L |
+| Noto Sans JP e SC, só os caracteres usados | SIL OFL 1.1 (nome reservado: "Source") | japonês e chinês do menu e das legendas, embutidas no executável com o nome "BS Menu" (`third_party/fonts/noto-sans-cjk`) | menu em 7 idiomas |
 
 **Avisos de distribuição (pacote Linux, L5 do N9-L):** a FTL pede o crédito na documentação do produto: "Portions of this
 software are copyright © 2024 The FreeType Project (www.freetype.org). All rights reserved." A OFL pede o texto da licença junto
-da fonte: o `OFL.txt` vai no pacote. O nome "Noto" não é usado por nenhuma fonte modificada (a fonte vai como está).
+da fonte: o `OFL.txt` vai no pacote. O nome "Noto" não é usado por nenhuma fonte modificada (a Noto Sans vai como está; os recortes japonês e chinês se chamam "BS Menu").
 
 **Pacote Linux do Builder (L5 do N9-L), fora do repositório:** montado por `tools/dist/linux/make_builder_linux.sh` a partir
 de um commit. Leva, além do kit de fontes e das licenças acima:

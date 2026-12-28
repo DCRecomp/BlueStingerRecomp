@@ -53,7 +53,8 @@ BS_TEST(text_utf8_decoding) {
 }
 
 // Os caracteres dos idiomas da interface e das legendas (pt-BR, en, es, fr, de, it) e os de pontuacao; grego e cirilico para
-// idiomas futuros. CJK nao esta na fonte: medido como falta (limitacao registrada, sem queda).
+// idiomas futuros. Japones e chines: so os caracteres usados pelo menu e pelas legendas (tools/dev/fontes_cjk.py);
+// os outros contam como falta, sem queda.
 BS_TEST(text_glyph_coverage_languages) {
     tx::TextEngine&        e = tx::TextEngine::shared();
     const std::u32string sets[] = {
@@ -70,7 +71,15 @@ BS_TEST(text_glyph_coverage_languages) {
         for (char32_t c : s) missing += !e.has_glyph(c, tx::Weight::Normal) + !e.has_glyph(c, tx::Weight::SemiBold);
     BS_CHECK(missing == 0);
     BS_CHECK(e.measure(U"Ação, coração e pingüim: ¿qué? Größe — «œuvre»", style(20), 0, 0).missing == 0);
-    BS_CHECK(e.measure(U"日本語", style(20), 0, 0).missing == 3);  // sem fonte CJK
+    for (const char* l : {"ja-JP", "zh-CN"}) {
+        e.set_language(l);
+        BS_CHECK(e.measure(U"日本語 中文 设置 設定 ゲーム（、。）", style(20), 0, 0).missing == 0);
+    }
+    e.set_language("");
+    BS_CHECK(e.measure(U"龘", style(20), 0, 0).missing == 1);
+    // a linha quebra entre os ideogramas e nao comeca pela pontuacao: 4 cabem, mas o ponto leva o ultimo junto
+    BS_CHECK(e.measure(U"設定設定。", style(20), 85, 0).lines == 2);
+    BS_CHECK(std::fabs(e.measure(U"設定設定。", style(20), 85, 0).width - 60) < 0.5f);
 }
 
 BS_TEST(text_layout_alignment_and_metrics) {
