@@ -7249,6 +7249,24 @@ As cópias antigas em `dist` citadas neste arquivo e em `docs/N8-*` como volta a
 
 *The old copies in `dist` that this file and `docs/N8-*` mention as rollback (`BlueStinger-Builder.n8-0-5ce94b5`, `BlueStinger-Builder.old-ed6d6dfc` and `BlueStinger-Preview.n8-0` to `n8-6`) were deleted on 2026-12-27, with the owner's permission.*
 
+### Gravação de problema pelo controle (2026-12-28)
+
+O ROG Ally não tem teclado, e a gravação de problema só ligava pelo F5. Agora o menu do jogo tem o item "Gravar problema", e segurar LB + RB por 1,5 segundo faz o mesmo sem abrir o menu. Um aviso aparece na tela quando a gravação começa e quando é salva. O atalho pode ser desligado em Configurações > Controles e não vale se o jogador ligou LB ou RB a uma ação.
+
+*The ROG Ally has no keyboard, and problem recording could only be started with F5. The game menu now has a "Record a problem" item, and holding LB + RB for 1.5 seconds does the same without opening the menu. A message appears on screen when the recording starts and when it is saved. The shortcut can be turned off in Settings > Controls and does not apply if the player mapped LB or RB to an action.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-28 | Menu e atalho começam e salvam nas duas edições, sem nenhuma tecla; cada relatório abre (texto, comandos e captura) / Menu and shortcut start and save in both editions, with no key pressed; every report opens (text, inputs and capture) | `tools/dev/gravacao_controle.py`, O1, O2, O4 e/and R1 a/to R3: janela real, controle virtual / real window, virtual gamepad |
+| 2026-12-28 | O atalho não dispara com um botão só, com aperto curto, com as configurações abertas, desligado nem com RB em uso; LB + RB não chegam ao jogo / The shortcut does not fire with a single button, a short press, the settings open, when off or with RB in use; LB + RB do not reach the game | idem / same, O3 a/to O6 e/and R4 |
+| 2026-12-28 | F5 começa, pergunta e salva como antes, e também salva o que o atalho começou / F5 starts, asks and saves as before, and also saves what the shortcut started | idem / same, O7, O8 e/and R5; teclas só para a janela do teste / keys sent only to the test window |
+| 2026-12-28 | Avisos e itens lidos nas capturas, sem corte / Messages and items read in the captures, not cut off | capturas da imagem apresentada, avisos em português e inglês / captures of the presented image, messages in Portuguese and English |
+| 2026-12-28 | Conjunto de testes: nenhuma falha; `boot_trace` e `n0_fechamento` pulados / Test suite: no failures; `boot_trace` and `n0_fechamento` skipped | `ctest`, Windows, MSVC |
+
+Não verificado: ROG Ally e qualquer controle físico, Linux e a revisão do Codex (o modelo não está disponível na conta). Uma gravação em curso se perde se o jogo for fechado antes de salvar, como no F5. No modo XInput de reserva não há menu nem atalho pelo controle.
+
+*Not verified: ROG Ally and any physical gamepad, Linux, and the Codex review (the model is not available on the account). A running recording is lost if the game is closed before saving, as with F5. The XInput fallback mode has no gamepad menu or shortcut.*
+
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
 - No ZIP da v0.9.7-5, a navegação com `--teclas` inseriu o caminho no campo do disco e chegou à tela de componentes com `cdi = ok` em seis casos: GDI americano e japonês, CUE/BIN americano, CDI americano e CHD americano e japonês.
