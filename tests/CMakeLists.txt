@@ -6,6 +6,7 @@ add_executable(bs_unit_tests
   unit/test_lentidao.cpp
   unit/test_atalho_gravacao.cpp
   unit/test_velocidade_cpu.cpp
+  unit/test_ritmo_campo.cpp
   unit/test_relatorio.cpp
   unit/test_disc.cpp
   unit/test_disc_formats.cpp
