@@ -1,4 +1,5 @@
 #include "game_host.h"
+#include "ritmo_campo.h"
 #include "versao/enderecos.h"
 #include "cpu/time_hooks.h"  // kFieldRateNum/Den
 #include "platform/stall_trace.h"
@@ -821,7 +822,7 @@ void GameHost::vblank() {
     if (opt_.realtime) {
         const auto t      = std::chrono::steady_clock::now();
         const auto target = epoch_ + kField * (n - epochVblank_);
-        if (target > t) std::this_thread::sleep_until(target);
+        if (target > t) std::this_thread::sleep_for(field_wait(target, std::chrono::steady_clock::now()));  // nao sleep_until: ver ritmo_campo.h
         else if (t - target > std::chrono::milliseconds(250)) {
             epoch_       = t;  // atrasado demais (carga, depurador): recomeca a contagem
             epochVblank_ = n;
