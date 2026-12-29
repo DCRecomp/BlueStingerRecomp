@@ -678,7 +678,7 @@ BS_TEST(settings_menu_software_and_light_graphics) {
     bs::Preferences got;
     BS_CHECK(m.take_changes(got) && !m.display_pending() && m.view().prompt.empty());
     BS_CHECK(got.graphics.vulkan && st::internal_height(got.graphics) == 720 && !got.graphics.ssao);
-    BS_CHECK(got.graphics.shadows == st::Shadows::Enhanced && got.graphics.water == st::Water::High);
+    BS_CHECK(got.graphics.shadows == st::Shadows::Original && got.graphics.water == st::Water::High);
     v = m.view();
     BS_CHECK(!v.items[size_t(find(v, light))].enabled);  // ja esta leve
     for (const char* l : rows) BS_CHECK(v.items[size_t(find(v, l))].enabled);

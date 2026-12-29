@@ -104,7 +104,7 @@ GraphicsSettings remastered_best(const GraphicsSettings& base) {
 GraphicsSettings light_graphics(const GraphicsSettings& base) {
     GraphicsSettings s = base;
     if (internal_height(s) > 720) s.resolution = Resolution::P720, s.scale_pct = 100;
-    s.ssao = false, s.vulkan = true;
+    s.ssao = false, s.shadows = Shadows::Original, s.vulkan = true;
     return s;
 }
 
