@@ -63,7 +63,8 @@ Pelo Proton, o Builder do Windows faz a instalação inteira. O que muda lá, e 
   SHA-256 fixos em `builder/compilador_portatil.h`, sem depender da opção do launcher. A página oficial não publica a soma: a
   do código foi calculada do arquivo baixado em 2026-12-28 e conferida de novo no dia 29, e o GitHub também não informa uma para comparar.
 - **Filmes:** o Media Foundation do Wine não grava H.264. A instalação continua, o log diz o motivo e o jogo toca os filmes do
-  próprio disco (SFD). Os filmes widescreen, se não abrirem, dão lugar aos originais. O mesmo vale para um Windows sem
+  próprio disco (SFD). Os filmes widescreen, se não abrirem, dão lugar aos originais; os que abrem ficam um
+  pouco mais escuros do que no Windows (limitação conhecida). O mesmo vale para um Windows sem
   codificador.
 - **Código de saída:** o Builder devolve 1 quando falha, mas o Proton o abre por `start.exe /unix`, sem esperar, quando recebe
   um caminho do Linux (`/home/...`), e o lançador vê 0. Com o caminho do Wine (`Z:/home/...`), o 1 chega. O Builder não tem como mudar
@@ -75,7 +76,8 @@ Pelo Proton, o Builder do Windows faz a instalação inteira. O que muda lá, e 
   SHA-256 fixed in `builder/compilador_portatil.h`, regardless of the launcher option. The official page publishes no checksum:
   the one in the code was computed from the file downloaded on 2026-12-28 and checked again on the 29th, and GitHub does not give one to compare with either.*
 - ***Movies:** Wine's Media Foundation cannot write H.264. The installation goes on, the log says why, and the game plays the
-  movies from the disc itself (SFD). Widescreen movies that do not open give way to the originals. The same applies to a
+  movies from the disc itself (SFD). Widescreen movies that do not open give way to the originals; those that do open look slightly darker than
+  on Windows (known limitation). The same applies to a
   Windows without an encoder.*
 - ***Exit code:** the Builder returns 1 on failure, but Proton opens it through `start.exe /unix`, without waiting, when given a
   Linux path (`/home/...`), and the launcher sees 0. With a Wine path (`Z:/home/...`) the 1 arrives. The Builder cannot change this from

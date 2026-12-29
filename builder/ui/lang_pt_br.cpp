@@ -277,6 +277,7 @@ const Entry kEntries[] = {
     {"tc.confirm", L"Baixar o compilador portátil (cerca de {0} MB)"},
     {"dl.file.compiler", L"Baixando o compilador portátil: {0} ({1} de {2})"},
     {"dl.note.compiler", L"O Zig, o CMake e o Ninja vêm dos sites oficiais (cerca de 125 MB), conferidos pelo SHA-256, e ficam guardados para as próximas instalações."},
+    {"dl.note.compiler.proton", L"O llvm-mingw, o CMake e o Ninja vêm das páginas oficiais (cerca de 190 MB), conferidos pelo SHA-256, e ficam guardados para as próximas instalações."},
     {"dl.bytes", L"{0} de {1}"},
     {"dl.bytes.nosize", L"{0} recebidos"},
     {"dl.eta", L"faltam {0} para este filme"},
