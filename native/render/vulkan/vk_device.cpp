@@ -2979,11 +2979,12 @@ private:
     }
 
     void destroy() {
-        if (tsPool_) f_.vkDestroyQueryPool(dev_, tsPool_, nullptr), tsPool_ = VK_NULL_HANDLE, --g_live;
         presenter_.reset();  // a apresentacao primeiro (usa o dispositivo e a cadeia)
         post_.reset();
         if (dev_) {
             f_.vkDeviceWaitIdle(dev_);
+            // depois da espera: pode haver um desenho em voo, que ainda grava os tempos
+            if (tsPool_) f_.vkDestroyQueryPool(dev_, tsPool_, nullptr), tsPool_ = VK_NULL_HANDLE, --g_live;
             for (Slot& sl : slots_) {
                 freeImage(sl.image);
                 if (sl.ready) f_.vkDestroySemaphore(dev_, sl.ready, nullptr), --g_live, sl.ready = VK_NULL_HANDLE;
