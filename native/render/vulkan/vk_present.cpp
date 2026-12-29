@@ -354,6 +354,17 @@ private:
     uint64_t              postCacheGen_ = 0, postCacheSlotSeq_ = 0, postCacheArgbVer_ = 0;
     std::vector<PostPass> postCachePasses_;
     // Cache do ultimo quadro apresentado (usado sem V-Sync para nao reapresentar igual e limitar taxa)
+    static bool postPassesEqual(const std::vector<PostPass>& a, const std::vector<PostPass>& b) {
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            const PostPass& x = a[i];
+            const PostPass& y = b[i];
+            if (x.shader != y.shader || x.original != y.original || x.hud_mask != y.hud_mask) return false;
+            for (int k = 0; k < int(kPostParams); ++k)
+                if (x.params[k] != y.params[k]) return false;
+        }
+        return true;
+    }
     struct PresentKey {
         uint32_t out_w = 0, out_h = 0;
         bool     vsync = false, area_filter = false;
@@ -361,6 +372,7 @@ private:
         uint64_t slot_seq = 0, argb_version = 0;
         uint32_t slot_y0 = 0, slot_rows = 0, width = 0, height = 0;
         uint32_t layer_count = 0;
+        const uint32_t* layer_argb[kMaxPresentLayers] = {};
         uint64_t layer_ver[kMaxPresentLayers] = {};
         uint32_t layer_w[kMaxPresentLayers] = {}, layer_h[kMaxPresentLayers] = {};
         uint32_t post_count = 0;
@@ -370,12 +382,12 @@ private:
                 slot_seq != o.slot_seq || argb_version != o.argb_version || slot_y0 != o.slot_y0 ||
                 slot_rows != o.slot_rows || width != o.width || height != o.height ||
                 layer_count != o.layer_count || post_count != o.post_count) return false;
-            if (std::memcmp(area, o.area, sizeof area) != 0 || std::memcmp(cpu_area, o.cpu_area, sizeof cpu_area) != 0) return false;
-            if (std::memcmp(layer_ver, o.layer_ver, sizeof layer_ver) != 0 ||
-                std::memcmp(layer_w, o.layer_w, sizeof layer_w) != 0 ||
-                std::memcmp(layer_h, o.layer_h, sizeof layer_h) != 0) return false;
-            if (post.size() != o.post.size()) return false;
-            return post.empty() || std::memcmp(post.data(), o.post.data(), post.size() * sizeof(PostPass)) == 0;
+            for (int i = 0; i < 4; ++i)
+                if (area[i] != o.area[i] || cpu_area[i] != o.cpu_area[i]) return false;
+            for (uint32_t i = 0; i < kMaxPresentLayers; ++i)
+                if (layer_argb[i] != o.layer_argb[i] || layer_ver[i] != o.layer_ver[i] ||
+                    layer_w[i] != o.layer_w[i] || layer_h[i] != o.layer_h[i]) return false;
+            return postPassesEqual(post, o.post);
         }
     };
     static PresentKey makeKey(const PresentRequest& r) {
@@ -387,6 +399,7 @@ private:
         k.slot_y0 = r.slot_y0, k.slot_rows = r.slot_rows, k.width = r.width, k.height = r.height;
         k.layer_count = std::min(r.layer_count, kMaxPresentLayers);
         for (uint32_t i = 0; i < k.layer_count; ++i) {
+            k.layer_argb[i] = r.layers[i].argb;
             k.layer_ver[i] = r.layers[i].version;
             k.layer_w[i] = r.layers[i].width;
             k.layer_h[i] = r.layers[i].height;
@@ -403,8 +416,7 @@ private:
                         uint64_t gen, uint64_t slotSeq, uint64_t argbVer) const {
         if (!postCacheView_ || postCacheSrc_ != src || postCacheW_ != w || postCacheH_ != h ||
             postCacheGen_ != gen || postCacheSlotSeq_ != slotSeq || postCacheArgbVer_ != argbVer) return false;
-        if (postCachePasses_.size() != p.size()) return false;
-        return p.empty() || std::memcmp(postCachePasses_.data(), p.data(), p.size() * sizeof(PostPass)) == 0;
+        return postPassesEqual(postCachePasses_, p);
     }
     void savePostCache(VkImageView src, uint32_t w, uint32_t h, const std::vector<PostPass>& p,
                        uint64_t gen, uint64_t slotSeq, uint64_t argbVer, VkImageView out) {
