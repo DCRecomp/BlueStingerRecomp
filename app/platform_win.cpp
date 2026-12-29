@@ -234,6 +234,44 @@ void watch_this_thread(Watched who) {
     if (HANDLE old = g_watched[int(who)].exchange(h)) CloseHandle(old);  // o jogo reiniciou pelo menu: a thread anterior ja acabou
 }
 
+static std::string format_address(const char* prefix, DWORD64 addr) {
+    char    b[512];
+    HMODULE mod = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(addr), &mod) &&
+        mod) {
+        wchar_t path[MAX_PATH] = {};
+        GetModuleFileNameW(mod, path, MAX_PATH);
+        const wchar_t* name = wcsrchr(path, L'\\');
+        std::snprintf(b, sizeof b, "%s%s+0x%llX\n", prefix, to_utf8(name ? name + 1 : path).c_str(),
+                      static_cast<unsigned long long>(addr - reinterpret_cast<DWORD64>(mod)));
+    } else {
+        std::snprintf(b, sizeof b, "%s0x%llX\n", prefix, static_cast<unsigned long long>(addr));
+    }
+    return b;
+}
+
+std::string dump_watched_thread(Watched who) {
+    const HANDLE h = g_watched[int(who)].load();
+    if (!h) return {};
+    std::string out;
+    for (int sample = 0; sample < 3; ++sample) {
+        if (sample) Sleep(50);
+        CONTEXT c{};
+        c.ContextFlags = CONTEXT_FULL;
+        DWORD64 pc[kFrames];
+        int     n = 0;
+        if (SuspendThread(h) == DWORD(-1)) break;
+        if (GetThreadContext(h, &c)) n = walk_stack(c, pc);
+        ResumeThread(h);
+        char head[96];
+        std::snprintf(head, sizeof head, "  thread %s, amostra %d\n", who == Watched::Game ? "do jogo" : "da janela", sample + 1);
+        out += head;
+        for (int i = 0; i < n && i < (sample ? 8 : kFrames); ++i) out += format_address("  em ", pc[i]);
+    }
+    return out;
+}
+
 void log_watched_thread(Watched who) {
     const HANDLE h = g_watched[int(who)].load();
     if (!h) return;

@@ -85,6 +85,14 @@ public:
         const auto t0 = std::chrono::steady_clock::now();
         dg::name_thread("janela");
         if (!surface_) return Error::NotFound;
+        // Sem V-Sync (e sem captura/recriacao): nao reapresentar quando nada mudou e limitar a taxa a ~240 Hz
+        // para evitar rodar 1000-2000 apresentacoes/s disputando energia e trava com o render.
+        if (!r.vsync && !r.capture && !recreate_ && !r.recreate_swapchain && swap_ &&
+            r.out_w == requested_w_ && r.out_h == requested_h_ && r.vsync == vsync_) {
+            const PresentKey key = makeKey(r);
+            if (hasLastKey_ && key == lastKey_) return {};
+            if (hasLastPresentTime_ && (t0 - lastPresentTime_) < std::chrono::microseconds(4167)) return {};
+        }
         // o quadro anterior terminou: o slot que ele usava volta para o renderizador
         double waited = 0;
         {
@@ -185,7 +193,9 @@ public:
                 // CPU) e um slot sem ela passam pelos efeitos como antes
                 if (!(pinned_ >= 0 && slots_.slot_masked(pinned_)))
                     for (PostPass& p : post_) p.hud_mask = false;
-                if (VkImageView v = pc->record(cmd_, gameView, gameLayout, srcW, srcH, post_)) {
+                if (postCacheValid(gameView, srcW, srcH, post_, pc->generation(), r.slot_seq, r.argb_version)) {
+                    gameView = postCacheView_, gameLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                } else if (VkImageView v = pc->record(cmd_, gameView, gameLayout, srcW, srcH, post_)) {
                     // BS_VK_DIAG (so diagnostico, nada muda): a saida do pos depois de uma recriacao das imagens dele ja tem
                     // um conjunto no cache? (o conjunto foi escrito para a vista destruida que tinha o mesmo handle)
                     if (b_.diag_ && pc->generation() != diagPostGen_) {
@@ -205,6 +215,7 @@ public:
                     // recriacao do slot ja fazem (antes de qualquer quad deste quadro; o anterior terminou: a cerca).
                     // Reproducao: com pos, 11 perdas em 30 execucoes; com esta linha, 0 em 30 (docs/N9-7-AGUA.md secao 11)
                     if (pc->generation() != postGen_) forgetSets(), postGen_ = pc->generation();
+                    savePostCache(gameView, srcW, srcH, post_, pc->generation(), r.slot_seq, r.argb_version, v);
                     gameView = v, gameLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, ++st_.post_frames;
                 }
             }
@@ -294,6 +305,8 @@ public:
         }
         const double c = std::max(0.0, ms(t0) - waited);
         ++st_.frames, st_.cpu_ms_total += c, st_.cpu_ms_max = std::max(st_.cpu_ms_max, c), st_.wait_ms_total += waited;
+        lastKey_ = makeKey(r), hasLastKey_ = true;
+        lastPresentTime_ = std::chrono::steady_clock::now(), hasLastPresentTime_ = true;
         return {};
     }
 
@@ -334,6 +347,75 @@ private:
     uint64_t              diagFrame_ = 0;  // BS_VK_DIAG: o numero do quadro apresentado (eventos)
     uint64_t              diagPostGen_ = 0;  // BS_VK_DIAG: a geracao do pos vista por ultimo
     uint64_t              postGen_ = 0;      // a geracao do pos dos conjuntos em cache (forgetSets quando muda)
+    // Cache da cadeia de pos-processamento: reutiliza a imagem pronta quando fonte, tamanho e passes nao mudam
+    VkImageView           postCacheSrc_ = VK_NULL_HANDLE;
+    VkImageView           postCacheView_ = VK_NULL_HANDLE;
+    uint32_t              postCacheW_ = 0, postCacheH_ = 0;
+    uint64_t              postCacheGen_ = 0, postCacheSlotSeq_ = 0, postCacheArgbVer_ = 0;
+    std::vector<PostPass> postCachePasses_;
+    // Cache do ultimo quadro apresentado (usado sem V-Sync para nao reapresentar igual e limitar taxa)
+    struct PresentKey {
+        uint32_t out_w = 0, out_h = 0;
+        bool     vsync = false, area_filter = false;
+        float    area[4] = {}, cpu_area[4] = {};
+        uint64_t slot_seq = 0, argb_version = 0;
+        uint32_t slot_y0 = 0, slot_rows = 0, width = 0, height = 0;
+        uint32_t layer_count = 0;
+        uint64_t layer_ver[kMaxPresentLayers] = {};
+        uint32_t layer_w[kMaxPresentLayers] = {}, layer_h[kMaxPresentLayers] = {};
+        uint32_t post_count = 0;
+        std::vector<PostPass> post;
+        bool operator==(const PresentKey& o) const {
+            if (out_w != o.out_w || out_h != o.out_h || vsync != o.vsync || area_filter != o.area_filter ||
+                slot_seq != o.slot_seq || argb_version != o.argb_version || slot_y0 != o.slot_y0 ||
+                slot_rows != o.slot_rows || width != o.width || height != o.height ||
+                layer_count != o.layer_count || post_count != o.post_count) return false;
+            if (std::memcmp(area, o.area, sizeof area) != 0 || std::memcmp(cpu_area, o.cpu_area, sizeof cpu_area) != 0) return false;
+            if (std::memcmp(layer_ver, o.layer_ver, sizeof layer_ver) != 0 ||
+                std::memcmp(layer_w, o.layer_w, sizeof layer_w) != 0 ||
+                std::memcmp(layer_h, o.layer_h, sizeof layer_h) != 0) return false;
+            if (post.size() != o.post.size()) return false;
+            return post.empty() || std::memcmp(post.data(), o.post.data(), post.size() * sizeof(PostPass)) == 0;
+        }
+    };
+    static PresentKey makeKey(const PresentRequest& r) {
+        PresentKey k;
+        k.out_w = r.out_w, k.out_h = r.out_h, k.vsync = r.vsync, k.area_filter = r.area_filter;
+        std::memcpy(k.area, r.area, sizeof k.area);
+        std::memcpy(k.cpu_area, r.cpu_area, sizeof k.cpu_area);
+        k.slot_seq = r.slot_seq, k.argb_version = r.argb_version;
+        k.slot_y0 = r.slot_y0, k.slot_rows = r.slot_rows, k.width = r.width, k.height = r.height;
+        k.layer_count = std::min(r.layer_count, kMaxPresentLayers);
+        for (uint32_t i = 0; i < k.layer_count; ++i) {
+            k.layer_ver[i] = r.layers[i].version;
+            k.layer_w[i] = r.layers[i].width;
+            k.layer_h[i] = r.layers[i].height;
+        }
+        k.post_count = r.post_count;
+        if (r.post && r.post_count) k.post.assign(r.post, r.post + r.post_count);
+        return k;
+    }
+    PresentKey            lastKey_;
+    bool                  hasLastKey_ = false;
+    std::chrono::steady_clock::time_point lastPresentTime_{};
+    bool                  hasLastPresentTime_ = false;
+    bool postCacheValid(VkImageView src, uint32_t w, uint32_t h, const std::vector<PostPass>& p,
+                        uint64_t gen, uint64_t slotSeq, uint64_t argbVer) const {
+        if (!postCacheView_ || postCacheSrc_ != src || postCacheW_ != w || postCacheH_ != h ||
+            postCacheGen_ != gen || postCacheSlotSeq_ != slotSeq || postCacheArgbVer_ != argbVer) return false;
+        if (postCachePasses_.size() != p.size()) return false;
+        return p.empty() || std::memcmp(postCachePasses_.data(), p.data(), p.size() * sizeof(PostPass)) == 0;
+    }
+    void savePostCache(VkImageView src, uint32_t w, uint32_t h, const std::vector<PostPass>& p,
+                       uint64_t gen, uint64_t slotSeq, uint64_t argbVer, VkImageView out) {
+        postCacheSrc_ = src, postCacheW_ = w, postCacheH_ = h, postCacheGen_ = gen;
+        postCacheSlotSeq_ = slotSeq, postCacheArgbVer_ = argbVer, postCachePasses_ = p, postCacheView_ = out;
+    }
+    void clearPostCache() {
+        postCacheSrc_ = VK_NULL_HANDLE, postCacheView_ = VK_NULL_HANDLE;
+        postCachePasses_.clear();
+        hasLastKey_ = false;
+    }
     int                   pinned_ = -1;
     static constexpr size_t kSlotVersions = 16;  // mais que os slots do dispositivo (vk_device.cpp kSlots)
     uint64_t              slotSeen_[kSlotVersions] = {};  // geracao + 1 de cada slot ja apresentado
@@ -434,6 +516,7 @@ private:
     void forgetSets() {
         if (pool_ && !sets_.empty()) f_.vkResetDescriptorPool(b_.dev_, pool_, 0);
         sets_.clear();
+        clearPostCache();
     }
 
     void quad(VkPipeline p, VkImageView view, VkImageLayout layout, VkSampler sampler, std::initializer_list<float> dst,

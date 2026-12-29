@@ -2844,8 +2844,10 @@ private:
             diagEvent("render %llu: cerca concluida", static_cast<unsigned long long>(st_.frames + 1));
         }
         // a perda do dispositivo pode sinalizar a cerca sem o trabalho feito (AMD integrada, 2026-10-22: o quadro saia
-        // com a imagem anterior e so o envio seguinte acusava): a fila ociosa confirma que o quadro terminou de fato
-        {
+        // com a imagem anterior e so o envio seguinte acusava): com duas filas, a fila ociosa confirma que o quadro
+        // terminou de fato. Na fila unica (presentQueue_ == queue_), vkQueueWaitIdle tambem esperaria o present do
+        // V-Sync e seguraria o jogo inteiro; ai basta a cerca do proprio render.
+        if (presentQueue_ != queue_) {
             const uint64_t b0 = dg::start();
             uint64_t       b1 = 0, b2 = 0;
             {

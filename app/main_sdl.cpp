@@ -2007,27 +2007,48 @@ private:
             const auto   vb  = static_cast<unsigned long long>(host_.vblanks());
             const Event  e   = stall.update(vb, host_.paused() || !host_.running(), now);
             if (e == Event::Stalled) {
-                std::fprintf(stderr, "[travado] o jogo nao avanca ha %.0f s, no VBlank %llu; %s; janela: ultima volta ha %.1f s\n",
-                             bs::StallDetector::kSeconds, vb, host_.whereabouts().c_str(), now - beat_ / 1000.0);
-                bs::platform::log_watched_thread(Watched::Game);
-                std::fprintf(stderr, "[travado] depois das amostras: %s\n", host_.whereabouts().c_str());
-                bs::platform::log_watched_thread(Watched::Window);
-                save("o jogo parou de avancar / the game stopped advancing");
+                char head[320];
+                std::snprintf(head, sizeof head,
+                              "[travado] o jogo nao avanca ha %.0f s, no VBlank %llu; %s; janela: ultima volta ha %.1f s\n",
+                              bs::StallDetector::kSeconds, vb, host_.whereabouts().c_str(), now - beat_ / 1000.0);
+                std::string dump = head;
+                std::fprintf(stderr, "%s", head);
+                const std::string g = bs::platform::dump_watched_thread(Watched::Game);
+                std::fprintf(stderr, "%s", g.c_str());
+                dump += g;
+                const std::string after = "[travado] depois das amostras: " + host_.whereabouts() + "\n";
+                std::fprintf(stderr, "%s", after.c_str());
+                dump += after;
+                const std::string w = bs::platform::dump_watched_thread(Watched::Window);
+                std::fprintf(stderr, "%s", w.c_str());
+                dump += w;
+                save("o jogo parou de avancar / the game stopped advancing", dump);
             } else if (e == Event::Recovered) {
                 std::fprintf(stderr, "[travado] o jogo voltou a andar, no VBlank %llu\n", vb);
             }
             if (window.update(beat_ / 1000.0, bugs_.asking() || !vb, now)) {
-                std::fprintf(stderr, "[travado] a janela nao responde ha %.0f s, com o jogo no VBlank %llu\n", bs::WindowStall::kSeconds, vb);
-                bs::platform::log_watched_thread(Watched::Window);
-                save("a janela parou de responder / the window stopped responding");
+                char head[256];
+                std::snprintf(head, sizeof head, "[travado] a janela nao responde ha %.0f s, com o jogo no VBlank %llu\n",
+                              bs::WindowStall::kSeconds, vb);
+                std::string dump = head;
+                std::fprintf(stderr, "%s", head);
+                const std::string w = bs::platform::dump_watched_thread(Watched::Window);
+                std::fprintf(stderr, "%s", w.c_str());
+                dump += w;
+                save("a janela parou de responder / the window stopped responding", dump);
             }
         }
     }
 
-    void save(const char* reason) {
+    void save(const char* reason, const std::string& dump = {}) {
         if (!save_) return;
         try {
-            std::fprintf(stderr, "[travado] diagnostico salvo em bugs: %s\n", utf8(bugs_.saveFreeze(reason).filename()).c_str());
+            const fs::path dir = bugs_.saveFreeze(reason);
+            if (!dump.empty()) {
+                std::ofstream out(dir / "pilha.txt", std::ios::binary);
+                out << dump;
+            }
+            std::fprintf(stderr, "[travado] diagnostico salvo em bugs: %s\n", utf8(dir.filename()).c_str());
         } catch (const std::exception& e) {
             std::fprintf(stderr, "[travado] diagnostico nao salvo: %s\n", e.what());
         }
