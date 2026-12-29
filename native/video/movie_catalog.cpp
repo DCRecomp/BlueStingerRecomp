@@ -183,7 +183,7 @@ void readManifest(const fs::path& path, bool mod, std::map<uint32_t, MovieEntry>
 MovieCatalog MovieCatalog::load(const CatalogOptions& o) {
     MovieCatalog c;
     readManifest(o.dataDir / "manifest.toml", false, c.byId_, c.problems_, o.discDir);
-    if (!o.discDir.empty())
+    if (!o.discDir.empty() && !o.discOnlyMissing)
         for (auto& [id, e] : c.byId_) {
             if (e.absent || e.original.empty()) continue;
             if (fs::path f = discFile(o.discDir, e.original); !f.empty()) e.file = std::move(f), e.audioDelaySamples = 0;

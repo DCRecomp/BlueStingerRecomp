@@ -21,7 +21,9 @@ Requisitos
   - o compilador portatil: sem o Visual Studio, o instalador oferece baixar o Zig, o CMake e o
     Ninja oficiais (cerca de 125 MB, cada arquivo conferido pelo SHA-256), guardados so em
     %LOCALAPPDATA%\BlueStingerRecomp\compilador e usados nas proximas instalacoes. Nada e
-    instalado no sistema. Na linha de comando: bs-builder ... --compilador-portatil;
+    instalado no sistema. Na linha de comando: bs-builder ... --compilador-portatil. No Proton ou
+    no Wine o Zig nao funciona: la o Builder baixa o llvm-mingw no lugar dele (cerca de 190 MB ao
+    todo) sem precisar da opcao, e o jogo toca os filmes do proprio disco;
   - ou o "Build Tools para Visual Studio" (gratuito) com a carga de trabalho
     "Desenvolvimento para desktop com C++" (inclui o compilador MSVC x64, o SDK do Windows e
     as ferramentas CMake do C++). Download: https://visualstudio.microsoft.com/downloads/

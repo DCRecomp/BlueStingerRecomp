@@ -1,5 +1,6 @@
 #pragma once
-// N9-L (L4): os decodificadores de filme do Linux, escolhidos pelo conteudo em movie_decoder_posix.cpp.
+// N9-L (L4): os decodificadores de filme, escolhidos pelo conteudo em movie_decoder_posix.cpp e, no Windows (so o do SFD),
+// em movie_decoder_win.cpp.
 #include "video/movie_decoder.h"
 
 #include <filesystem>

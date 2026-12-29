@@ -46,16 +46,28 @@ int32_t MwPlayerCore::start(std::string_view fname, int64_t now) {
         if (o_.log) o_.log("[video] filme sem recurso: " + name + (entry_ && entry_->absent ? " (ausente no disco original)" : " (nao convertido pelo Builder)"));
         return state_ = o_.missingStat;
     }
-    play_ = std::make_unique<nv::MoviePlayback>();
-    nv::PlaybackOptions po;
-    po.end = o_.endRule;
-    if (!entry_->mod) {  // recurso do Builder: priming do AAC e fins da fonte original (manifesto)
-        po.audioSkipFrames     = entry_->audioDelaySamples;
-        po.sourceVideoEnd100ns = entry_->videoEnd100ns;
-        po.sourceAudioEnd100ns = entry_->audioEnd100ns;
-    }
     std::string err;
-    if (!play_->open(entry_->file, po, &err)) {
+    auto        abrir = [&] {
+        play_ = std::make_unique<nv::MoviePlayback>();
+        nv::PlaybackOptions po;
+        po.end = o_.endRule;
+        if (!entry_->mod) {  // recurso do Builder: priming do AAC e fins da fonte original (manifesto)
+            po.audioSkipFrames     = entry_->audioDelaySamples;
+            po.sourceVideoEnd100ns = entry_->videoEnd100ns;
+            po.sourceAudioEnd100ns = entry_->audioEnd100ns;
+        }
+        return play_->open(entry_->file, po, &err);
+    };
+    bool aberto = abrir();
+    // o filme do mod (widescreen) nao abre neste sistema: toca o original (Proton sem o decodificador de H.264, por exemplo)
+    if (!aberto && entry_->mod)
+        if (const auto* original = originalCatalog_.find(name); original && !original->absent && !original->file.empty()) {
+            if (o_.log) o_.log("[video] " + name + ": o filme do mod nao abre (" + err + "); toca o original");
+            entry_ = original;
+            err.clear();
+            aberto = abrir();
+        }
+    if (!aberto) {
         if (o_.log) o_.log("[video] " + name + ": " + err);
         play_.reset();
         return state_ = kMwError;

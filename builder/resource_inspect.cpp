@@ -41,9 +41,9 @@ void movie_rows(ResourceReport& r, const fs::path& videoDir, const fs::path& mod
         r.rows.push_back(m);
         return;
     }
-    // N9-L (L5): onde o jogo toca os SFD do disco, o manifesto aponta para eles (data/disc/BSDATA)
+    // N9-L (L5): os filmes sem conversao apontam para os SFD do disco (data/disc/BSDATA), como no jogo
     const auto cat = native::video::MovieCatalog::load(
-        {videoDir, modDir, native::video::plays_disc_movies() ? videoDir.parent_path() / L"disc" / L"BSDATA" : fs::path()});
+        {videoDir, modDir, videoDir.parent_path() / L"disc" / L"BSDATA", true, !native::video::plays_disc_movies()});
     for (const auto& p : cat.problems()) r.issues.push_back({InspectProblem::ManifestError, p});
     for (const auto& [id, e] : cat.all()) {
         ResourceRow m;

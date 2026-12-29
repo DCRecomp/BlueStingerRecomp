@@ -30,10 +30,14 @@ struct MovieBuildOptions {
 struct MovieBuildResult {
     int                      converted = 0, reused = 0;
     std::vector<std::string> absent;  // IDs sem arquivo no disco
-    // Sem codificador H.264/AAC no Windows (edicoes N sem o Media Feature Pack): os filmes ficam "nao
-    // convertidos" (com o motivo) e o resto da compilacao segue; o jogo os trata como ausentes.
+    // O Media Foundation nao converteu (Windows N sem o Media Feature Pack, Wine/Proton): o motivo. A instalacao segue com
+    // o manifesto dos SFD (build_disc_manifest) e o jogo toca os filmes originais do disco.
     std::string encoderUnavailable;
 };
+
+// A mensagem e uma falha do Media Foundation, que tem saida (tocar o SFD do disco). Disco cheio, sem permissao e falta de
+// memoria chegam pelo mesmo caminho e nao contam: param a instalacao.
+bool media_foundation_failure(const std::string& message);
 
 bool build_movies(const std::filesystem::path& bsdata, const std::filesystem::path& outDir, const MovieBuildOptions& o,
                   MovieBuildResult& r, std::string* err = nullptr);

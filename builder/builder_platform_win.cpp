@@ -223,7 +223,8 @@ std::string check_kit_platform(const fs::path& kit, const fs::path& sdl3) {
                              L"transitional/CMakeLists.txt",
                              // N9.2: o texto da interface da Remastered (FreeType + Noto Sans, como no Linux)
                              L"third_party/fonts/noto-sans/NotoSans-Regular.ttf", L"third_party/fonts/noto-sans/NotoSans-SemiBold.ttf",
-                             L"third_party/fonts/noto-sans/OFL.txt"})
+                             L"third_party/fonts/noto-sans/OFL.txt",
+                             L"third_party/pl_mpeg/pl_mpeg.h", L"third_party/pl_mpeg/LICENSE"})  // os SFD do disco
         if (!fs::is_regular_file(kit / f, ec)) return "kit de fontes incompleto: falta " + path_text(kit / f);
     for (const wchar_t* f : {L"app/res/bluestinger.ico", L"icone-local/bluestinger.ico"})  // o local e opcional
         if (fs::exists(kit / f, ec) && !ico_valid(kit / f)) return "icone invalido no kit: " + path_text(kit / f);
@@ -246,7 +247,8 @@ std::vector<std::pair<fs::path, std::wstring>> extra_licenses(const fs::path& ki
     const fs::path ft = freetype_dir(kit, sdl3);
     return {{ft / L"LICENSE.TXT", L"FreeType-LICENSE.txt"}, {ft / L"docs" / L"FTL.TXT", L"FreeType-FTL.txt"},
             {kit / L"third_party" / L"fonts" / L"noto-sans" / L"OFL.txt", L"NotoSans-OFL-1.1.txt"},
-            {kit / L"third_party" / L"fonts" / L"noto-sans-cjk" / L"OFL.txt", L"NotoSansCJK-OFL-1.1.txt"}};
+            {kit / L"third_party" / L"fonts" / L"noto-sans-cjk" / L"OFL.txt", L"NotoSansCJK-OFL-1.1.txt"},
+            {kit / L"third_party" / L"pl_mpeg" / L"LICENSE", L"pl_mpeg-MIT.txt"}};
 }
 
 void make_executable(const fs::path&) {}
@@ -286,6 +288,14 @@ fs::path exe_dir() {
 
 bool        cli_toolchain_options() { return false; }
 const char* cli_usage_extra() { return ""; }
+
+std::string wine_version() {
+    using Fn = const char*(__cdecl*)();
+    const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    const auto    f  = nt ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(nt, "wine_get_version"))) : nullptr;
+    const char*   v  = f ? f() : nullptr;
+    return v ? v : "";
+}
 
 bool env_present(const wchar_t* name) { return GetEnvironmentVariableW(name, nullptr, 0) > 0; }
 

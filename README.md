@@ -155,11 +155,15 @@ and pick your disc. The installer builds the game on your machine and nothing fr
 
 Para compilar, o instalador usa o Visual Studio (ou os Build Tools), se estiver instalado. Se não estiver, ele oferece um
 **compilador portátil**: baixa o Zig, o CMake e o Ninja oficiais (cerca de 125 MB, cada arquivo conferido pelo SHA-256) e
-os guarda só no seu perfil, em `%LOCALAPPDATA%\BlueStingerRecomp\compilador`, sem instalar nada no sistema.
+os guarda só no seu perfil, em `%LOCALAPPDATA%\BlueStingerRecomp\compilador`, sem instalar nada no sistema. No Proton ou
+no Wine, onde o Zig não funciona, o Builder baixa o llvm-mingw no lugar dele (cerca de 190 MB ao todo, com a mesma
+conferência). Lá os filmes não são convertidos: o jogo toca os do próprio disco.
 
 *To build, the installer uses Visual Studio (or the Build Tools) when it is installed. Otherwise it offers a **portable
 compiler**: it downloads the official Zig, CMake and Ninja (about 125 MB, each file checked by SHA-256) and keeps them only
-in your profile, in `%LOCALAPPDATA%\BlueStingerRecomp\compilador`, without installing anything on the system.*
+in your profile, in `%LOCALAPPDATA%\BlueStingerRecomp\compilador`, without installing anything on the system. On Proton or
+Wine, where Zig does not work, the Builder downloads llvm-mingw instead (about 190 MB in total, checked the same way). There
+the movies are not converted: the game plays the ones from the disc itself.*
 
 Pela linha de comando, o Builder faz o mesmo:
 
@@ -227,8 +231,14 @@ Zig for the `x86_64-windows-gnu` target. Open a *Developer PowerShell* and run:*
 ```
 cmake --preset msvc-debug
 cmake --build --preset msvc-debug
-ctest --preset msvc-debug
+ctest --preset msvc-debug -R <nome>
 ```
+
+Rode só os testes ligados ao que você mudou, escolhidos com `-R`, e diga no PR quais rodou e quais não. A suíte inteira
+(sem `-R`) fica para mudanças que afetam quase tudo.
+
+*Run only the tests related to what you changed, picked with `-R`, and say in the PR which ones you ran and which you did
+not. The whole suite (without `-R`) is for changes that affect almost everything.*
 
 O teste `real_disc` usa a sua imagem quando `BS_DISC_IMAGE` aponta para o `.cdi`, `.gdi`, `.cue` ou `.chd`. Sem essa
 variável, ele é ignorado.

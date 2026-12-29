@@ -4,6 +4,7 @@
 // confere, cancelamento e nomes inseguros. Sem rede.
 #include "test.h"
 
+#include "builder_platform.h"
 #include "compilador_portatil.h"
 #include "util/hash.h"
 
@@ -58,14 +59,33 @@ std::string le(const fs::path& f) {
     return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
+// o llvm-mingw do Wine/Proton: o que fica e o que a poda (podado_llvm) tira
+std::string llvm_falso() {
+    const std::string t = "llvm-mingw-20240619-ucrt-x86_64/", w = t + "x86_64-w64-mingw32/";
+    return zip({{t + "LICENSE.TXT", "Apache"},
+                {t + "bin/x86_64-w64-mingw32-clang.exe", "clang falso"},
+                {t + "bin/libLLVM-18.dll", "fica"},
+                {t + "include/windows.h", "fica"},
+                {w + "lib/libc++.a", "fica"},
+                {w + "share/mingw32/COPYING", "ZPL"},
+                {w + "share/mingw32/COPYING.MinGW-w64.txt", "ZPL"},
+                {w + "share/mingw32/COPYING.MinGW-w64-runtime.txt", "ZPL"},
+                {w + "share/mingw32/COPYING.winpthreads.txt", "MIT"},
+                {t + "bin/aarch64-w64-mingw32-clang.exe", "sai"},
+                {t + "bin/liblldb.dll", "sai"},
+                {t + "python/bin/python3.exe", "sai"},
+                {t + "i686-w64-mingw32/lib/libc++.a", "sai"},
+                {"outra-pasta/nao-entra.txt", "x"}});
+}
+
 // as quatro pecas falsas (mesma ordem e estrutura das oficiais) e um servidor que as entrega
 struct Servidor {
     std::map<std::string, std::string> conteudo;  // url -> bytes
     std::map<std::string, int>         pedidos;
     std::vector<std::string>           nomes, urls, hashes;  // os ponteiros das Peca apontam para estas strings
     std::vector<portatil::Peca>        pecas;
-    Servidor() {
-        const std::string zigZip = zip({{"zig-windows-x86_64-0.13.0/zig.exe", "zig falso"},
+    explicit Servidor(bool proton = false) {
+        const std::string zigZip = proton ? llvm_falso() : zip({{"zig-windows-x86_64-0.13.0/zig.exe", "zig falso"},
                                         {"zig-windows-x86_64-0.13.0/LICENSE", "MIT"},
                                         {"zig-windows-x86_64-0.13.0/lib/libc/mingw/COPYING", "ZPL"},
                                         {"zig-windows-x86_64-0.13.0/lib/libcxx/LICENSE.TXT", "Apache"},
@@ -380,4 +400,36 @@ BS_TEST(compilador_portatil_lista_oficial) {
     BS_CHECK(std::string(portatil::kArvoreSha256).size() == 64);
     BS_CHECK(portatil::resumo().size() == std::size(portatil::kPecas));
     BS_CHECK(portatil::bytes_do_download() > 120000000 && portatil::bytes_do_download() < 130000000);
+}
+
+// Wine/Proton: o llvm-mingw no lugar do Zig, na sua pasta, com as licencas; o conjunto do Windows continua o do Zig
+BS_TEST(compilador_portatil_conjunto_do_proton) {
+    const auto &zig = portatil::conjunto(false), &llvm = portatil::conjunto(true);
+    BS_CHECK(!zig.proton && std::string(zig.versao) == "zig-0.13.0" && std::string(zig.pecas[0].nome) == "Zig 0.13.0");
+    BS_CHECK(llvm.proton && std::string(llvm.versao) != zig.versao && std::string(llvm.arvore) != zig.arvore && llvm.pecas.size() == 4);
+    BS_CHECK(&portatil::conjunto() == &(bs::builder::plat::wine_version().empty() ? zig : llvm));
+    Pasta             d("proton");
+    Servidor          s(true);
+    const fs::path    pasta = d.p / llvm.versao;
+    auto              p     = pedido(d.p / "aprender", s, std::string(64, '0'));
+    p.proton                = true;
+    std::string m;
+    try {
+        portatil::preparar(p);
+    } catch (const std::runtime_error& e) {
+        m = e.what();
+    }
+    const size_t i = m.find("hash da pasta ");
+    BS_CHECK(i != std::string::npos);
+    p.arvore = m.substr(i + 14, 64), p.pasta = pasta;
+    portatil::preparar(p);
+    BS_CHECK(portatil::pronta(pasta, nullptr, p.arvore));
+    for (const char* f : {"llvm/bin/x86_64-w64-mingw32-clang.exe", "llvm/bin/libLLVM-18.dll", "llvm/x86_64-w64-mingw32/lib/libc++.a",
+                          "cmake/bin/cmake.exe", "bin/ninja.exe", "bs-toolchain.cmake", "licencas/libcxx-LICENSE.txt",
+                          "licencas/mingw-w64-COPYING.txt", "licencas/mingw-w64-COPYING.winpthreads.txt"})
+        BS_CHECK(fs::exists(pasta / f));
+    for (const char* f : {"llvm/bin/aarch64-w64-mingw32-clang.exe", "llvm/bin/liblldb.dll", "llvm/python", "llvm/i686-w64-mingw32", "zig",
+                          "bs-regras.cmake"})
+        BS_CHECK(!fs::exists(pasta / f));
+    BS_CHECK(le(pasta / "bs-toolchain.cmake").find("CMAKE_SYSTEM_NAME Windows") != std::string::npos);
 }

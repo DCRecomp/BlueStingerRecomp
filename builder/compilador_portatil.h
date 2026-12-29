@@ -7,6 +7,8 @@
 // nunca no ProgramData, que outros usuarios gravam) e vale para todas as instalacoes. A pasta inteira (cada arquivo,
 // inclusive as bibliotecas, os modulos do CMake e as licencas) tem um hash fixado no Builder (kArvoreSha256, revisao Codex
 // 20261120-194725): conferido logo depois de montar e a cada uso; diferente = montada de novo a partir dos zips.
+// No Wine/Proton (plat::wine_version) o Zig nao roda ("unable to find zig self exe path"): so ali o conjunto e o do llvm-mingw
+// (Clang 18.1.8, o mesmo Clang 18, mingw-w64 e libc++), com o mesmo CMake e Ninja, o seu hash e a sua pasta no cache.
 #include "filmes_widescreen.h"  // Fetch
 
 #include <atomic>
@@ -44,11 +46,33 @@ inline constexpr Peca kPecas[] = {
      "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea", 11358, "Apache-2.0"},
 };
 
+// O llvm-mingw para o Wine/Proton. A pagina oficial (https://github.com/mstorsjo/llvm-mingw/releases/tag/20240619) nao publica
+// soma e a API do GitHub nao traz o digest deste arquivo (digest nulo; tamanho 142797010, o mesmo do download): o SHA-256 foi
+// medido no arquivo baixado desse endereco em 2026-12-28 e conferido de novo em 2026-12-29.
+inline constexpr const char kVersaoProton[] = "llvm-mingw-20240619";
+inline constexpr const char kArvoreProton[] = "d66e549a9971ecd3f18b0aeba8a88eabbd7ec9474f32695424f3c22552586c72";
+inline constexpr Peca kPecaLlvmMingw = {
+    "llvm-mingw 20240619 (Clang 18.1.8)", "llvm-mingw-20240619-ucrt-x86_64.zip",
+    "https://github.com/mstorsjo/llvm-mingw/releases/download/20240619/llvm-mingw-20240619-ucrt-x86_64.zip",
+    "810703594a7e3eea03385b5329c7ea3bd65f5e496b44cf1b68c17ff436d265e7", 142797010,
+    "LLVM: Apache-2.0 WITH LLVM-exception; mingw-w64: ZPL-2.1 e outras"};
+
+// Um compilador portatil: o do Windows (Zig) ou o do Wine/Proton (llvm-mingw). A ordem das pecas e a mesma nos dois:
+// compilador, CMake, Ninja, licenca do Ninja.
+struct Conjunto {
+    bool              proton = false;
+    const char*       versao = kVersao;         // nome da pasta no cache
+    const char*       arvore = kArvoreSha256;   // hash_arvore() da pasta montada
+    std::vector<Peca> pecas;
+};
+const Conjunto& conjunto(bool proton);
+const Conjunto& conjunto();  // o deste sistema (plat::wine_version)
+
 // O que sera baixado, uma linha por peca, para a confirmacao (instalador e CLI).
 std::vector<std::string> resumo();
 uint64_t                 bytes_do_download();
 
-// Pasta do compilador no cache do usuario: <raiz>/compilador/<kVersao>, com a primeira raiz que der (BS_BUILDER_CACHE,
+// Pasta do compilador no cache do usuario: <raiz>/compilador/<conjunto().versao>, com a primeira raiz que der (BS_BUILDER_CACHE,
 // %LOCALAPPDATA%\BlueStingerRecomp). Vazio = nenhuma utilizavel (caminho com caracteres fora da pagina ANSI etc.).
 std::filesystem::path pasta_padrao();
 
@@ -65,8 +89,9 @@ struct Pedido {
     std::function<void(const std::string&)>        log;
     std::function<void(double, const std::string&)> progresso;  // 0..1 e o que esta fazendo
     std::function<void(const widescreen::Andamento&)> andamento;  // o download por peca (a tela mostra MB e velocidade)
-    std::vector<Peca>                                  pecas;      // vazio = kPecas (testes: pecas falsas, mesma ordem e formato)
-    std::string                                        arvore = kArvoreSha256;  // o hash esperado da pasta montada
+    bool                                               proton = false;  // conjunto(proton): Zig ou llvm-mingw
+    std::vector<Peca>                                  pecas;      // vazio = as do conjunto (testes: pecas falsas, mesma ordem e formato)
+    std::string                                        arvore;     // o hash esperado da pasta montada (vazio = o do conjunto)
 };
 
 // Garante a pasta pronta: se ja estiver integra, nada; senao baixa o que faltar (para <pasta>.downloads, conferido),

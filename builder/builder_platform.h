@@ -109,6 +109,8 @@ std::vector<std::wstring> cli_args(int argc, char** argv);
 void                      cli_on_interrupt(std::atomic<bool>* cancel);
 std::filesystem::path     exe_dir();
 bool                      env_present(const wchar_t* name);
+// a versao do Wine (tambem o Proton) em que o Builder do Windows esta rodando; vazio = Windows de verdade (e no Linux nativo)
+std::string               wine_version();
 // Opcoes do compilador portatil (--compilador, --compilador-sistema) e a linha de uso delas: so no Linux (o Windows aceita e
 // mostra o mesmo de antes; revisao Codex 20261103-105354)
 bool        cli_toolchain_options();

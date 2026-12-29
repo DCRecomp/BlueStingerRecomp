@@ -40,7 +40,7 @@ std::string fileSha(const fs::path& p) {
 struct Entry {
     uint32_t      id = 0;
     std::string   original, file, sourceSha, mp4Sha;
-    bool          absent = false, unconverted = false;
+    bool          absent = false;
     ConvertResult c;
     Fidelity      f;
 };
@@ -81,9 +81,44 @@ bool prepare_movies(const fs::path& bsdata, const fs::path& outDir, const MovieB
 const char* movie_failure_prefix() { return "falha ao converter os filmes: "; }
 
 std::string movie_summary(const MovieBuildResult& r) {
+    if (!r.encoderUnavailable.empty())
+        return "filmes: " + std::to_string(r.converted + r.reused) + " tocados direto do disco (SFD), sem conversao, " +
+               std::to_string(r.absent.size()) + " ausentes no disco; motivo: " + r.encoderUnavailable;
     return "filmes: " + std::to_string(r.converted) + " convertidos, " + std::to_string(r.reused) + " reaproveitados, " +
            std::to_string(r.absent.size()) + " ausentes no disco";
 }
+
+bool media_foundation_failure(const std::string& m) {
+    // 0x80070027/70 disco cheio, 05 acesso negado, 13 so leitura, 03 pasta ausente, 0E sem memoria
+    for (const char* fatal : {"0x80070027", "0x80070070", "0x80070005", "0x80070013", "0x80070003", "0x8007000E", "0x8007000e",
+                              "sem memoria para o quadro"})
+        if (m.find(fatal) != std::string::npos) return false;
+    // as mensagens de native/video/mf_movie.cpp (o gravador)
+    for (const char* mf : {"Media Foundation indisponivel", "nao foi possivel criar o MP4", "codificador H.264 indisponivel",
+                           "entrada de video recusada pelo H.264", "codificador AAC indisponivel", "entrada PCM recusada pelo AAC",
+                           "nao foi possivel iniciar a gravacao do MP4", "erro ao codificar", "erro ao finalizar o MP4",
+                           // o MP4 recem gravado que o proprio Media Foundation nao le, ou le incompleto
+                           "sem decodificador", "o filme nao tem video decodificavel", "nao entrega NV12", "MP4 com dimensoes diferentes",
+                           "o MP4 tem "})
+        if (m.find(mf) != std::string::npos) return true;
+    return false;
+}
+
+namespace {
+
+// Os filmes ficam no formato do disco, todos (nunca metade MP4 e metade SFD), com o motivo no log.
+bool playFromDisc(const fs::path& bsdata, const fs::path& outDir, const MovieBuildOptions& o, MovieBuildResult& r, const std::string& original,
+                  const std::string& why, std::string* err) {
+    if (o.log)
+        o.log("filmes NAO convertidos: " + original + ": " + why +
+              ". A instalacao continua e o jogo toca os filmes originais do disco (SFD). No Windows N, o Media Feature Pack "
+              "permite a conversao: instale-o e gere de novo.");
+    if (!build_disc_manifest(bsdata, outDir, o, r, err)) return false;
+    r.encoderUnavailable = original + ": " + why;
+    return true;
+}
+
+} // namespace
 
 bool build_movies(const fs::path& bsdata, const fs::path& outDir, const MovieBuildOptions& o, MovieBuildResult& r, std::string* err) {
     r = {};
@@ -133,23 +168,21 @@ bool build_movies(const fs::path& bsdata, const fs::path& outDir, const MovieBui
         const fs::path tmp = outDir / (e.file + ".tmp.mp4");
         fs::remove(tmp, ec);
         std::string cerr;
-        if (!r.encoderUnavailable.empty() || !convert_sfd(src, tmp, o.conv, e.c, &cerr)) {
-            // sem o codificador do Windows nenhum filme converte: registra uma vez e segue sem filmes
-            const bool noEncoder = !r.encoderUnavailable.empty() || cerr.find("Media Foundation indisponivel") != std::string::npos ||
-                                   cerr.find("codificador H.264 indisponivel") != std::string::npos ||
-                                   cerr.find("codificador AAC indisponivel") != std::string::npos;
-            if (!noEncoder) return fail(err, e.original + ": " + cerr);
-            if (r.encoderUnavailable.empty()) {
-                r.encoderUnavailable = cerr;
-                if (o.log) o.log("filmes NAO convertidos: " + cerr + " (o jogo funciona sem eles; instale o Media Feature Pack e gere de novo)");
-            }
+        if (!convert_sfd(src, tmp, o.conv, e.c, &cerr)) {
             fs::remove(tmp, ec);
-            e.unconverted = true;
-            entries.push_back(e);
-            continue;
+            if (!media_foundation_failure(cerr)) return fail(err, e.original + ": " + cerr);
+            return playFromDisc(bsdata, outDir, o, r, e.original, cerr, err);
         }
-        if (!verify_conversion(src, tmp, e.f, err)) return fail(err, e.original + ": " + (err ? *err : ""));
-        if (e.f.framesMp4 != e.f.framesRef) return fail(err, e.original + ": o MP4 tem " + std::to_string(e.f.framesMp4) + " quadros, a fonte " + std::to_string(e.f.framesRef));
+        if (!verify_conversion(src, tmp, e.f, &cerr)) {
+            fs::remove(tmp, ec);
+            if (!media_foundation_failure(cerr)) return fail(err, e.original + ": " + cerr);
+            return playFromDisc(bsdata, outDir, o, r, e.original, cerr, err);
+        }
+        if (e.f.framesMp4 != e.f.framesRef) {
+            fs::remove(tmp, ec);
+            return playFromDisc(bsdata, outDir, o, r, e.original,
+                                "o MP4 tem " + std::to_string(e.f.framesMp4) + " quadros, a fonte " + std::to_string(e.f.framesRef), err);
+        }
         if (!replaceFile(tmp, mp4)) return fail(err, "nao foi possivel gravar " + mp4.string());
         e.mp4Sha = fileSha(mp4);
         if (o.log) {
@@ -169,10 +202,6 @@ bool build_movies(const fs::path& bsdata, const fs::path& outDir, const MovieBui
         m << "\n[[filme]]\nid = " << e.id << "\noriginal = " << q(e.original) << "\n";
         if (e.absent) {
             m << "ausente = true  # nao existe no disco: o jogo original trata a ausencia\n";
-            continue;
-        }
-        if (e.unconverted) {  // o catalogo le como ausente; um mod ainda pode fornece-lo
-            m << "ausente = true  # nao convertido: sem codificador de video no Windows\nfonte_sha256 = " << q(e.sourceSha) << "\n";
             continue;
         }
         char b[1024];

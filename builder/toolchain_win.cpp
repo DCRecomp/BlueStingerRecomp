@@ -59,7 +59,8 @@ std::string trim(std::string s) {
 Toolchain portable_toolchain(const fs::path& dir, const std::function<void(const std::string&)>& say) {
     Toolchain   tc;
     std::string motivo;
-    if (!portatil::pronta(dir, &motivo))
+    const portatil::Conjunto& cj = portatil::conjunto();  // Zig no Windows; llvm-mingw no Wine/Proton
+    if (!portatil::pronta(dir, &motivo, cj.arvore))
         throw std::runtime_error("compilador portatil incompleto em " + path_text(dir) + " (" + motivo +
                                  "): o Builder o monta de novo na proxima instalacao com o compilador portatil.");
     tc.env = current_env();
@@ -76,9 +77,11 @@ Toolchain portable_toolchain(const fs::path& dir, const std::function<void(const
         return r.started && r.exitCode == 0 ? first : std::string();
     };
     const std::string cm = primeira({tc.cmake.native(), L"--version"}), nj = primeira({tc.ninja.native(), L"--version"});
-    const std::string zg = primeira({(dir / L"zig" / L"zig.exe").native(), L"version"});
+    const std::string zg = cj.proton ? primeira({(dir / L"llvm" / L"bin" / L"x86_64-w64-mingw32-clang++.exe").native(), L"--version"})
+                                     : primeira({(dir / L"zig" / L"zig.exe").native(), L"version"});
+    const std::string nome = cj.proton ? "llvm-mingw 20240619: " + zg : "Zig " + zg;
     if (cm.empty() || nj.empty() || zg.empty())
-        throw std::runtime_error("o compilador portatil nao executa (" + std::string(cm.empty() ? "CMake" : nj.empty() ? "Ninja" : "Zig") +
+        throw std::runtime_error("o compilador portatil nao executa (" + std::string(cm.empty() ? "CMake" : nj.empty() ? "Ninja" : cj.proton ? "llvm-mingw" : "Zig") +
                                  "): um antivirus pode estar bloqueando " + path_text(dir));
     std::ifstream      in(dir / L"VERSAO.txt", std::ios::binary);
     std::ostringstream versao;
@@ -86,9 +89,12 @@ Toolchain portable_toolchain(const fs::path& dir, const std::function<void(const
     tc.cmakeArgs   = {L"-DCMAKE_TOOLCHAIN_FILE=" + plat::cmake_path(dir / L"bs-toolchain.cmake")};
     tc.licenses    = {{dir / L"licencas" / L"mingw-w64-COPYING.txt", L"mingw-w64-COPYING.txt"},
                       {dir / L"licencas" / L"libcxx-LICENSE.txt", L"libcxx-LICENSE.txt"}};
+    if (cj.proton)
+        for (const wchar_t* l : {L"mingw-w64-COPYING.MinGW-w64.txt", L"mingw-w64-COPYING.runtime.txt", L"mingw-w64-COPYING.winpthreads.txt"})
+            tc.licenses.push_back({dir / L"licencas" / l, l});
     tc.stamp       = path_text(dir) + "\n" + versao.str();
-    tc.description = "Compilador: portatil do Builder (Zig " + zg + ")\n" + versao.str() + "CMake: " + cm + "\nNinja: " + nj + "\n";
-    say("compilador portatil: " + path_text(dir) + " (Zig " + zg + ")");
+    tc.description = "Compilador: portatil do Builder (" + nome + ")\n" + versao.str() + "CMake: " + cm + "\nNinja: " + nj + "\n";
+    say("compilador portatil: " + path_text(dir) + " (" + nome + ")");
     say("cmake: " + cm + "; ninja " + nj);
     return tc;  // sem runtime do MSVC: o jogo do Zig so usa DLLs do Windows (UCRT)
 }

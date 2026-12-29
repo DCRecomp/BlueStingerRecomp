@@ -23,7 +23,13 @@ static void *bs_plm_realloc(void *p, size_t n) {  /* a folga volta a ser zerada 
 #define PLM_REALLOC(p, sz) bs_plm_realloc(p, sz)
 
 #define PL_MPEG_IMPLEMENTATION
+#ifdef _MSC_VER
+#pragma warning(push, 0) /* codigo de terceiros */
+#endif
 #include "pl_mpeg.h"
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 /* Fim do stream com o ES inteiro em memoria (o caso do Builder). Dois defeitos do pl_mpeg, conferidos
    contra o ffmpeg nos SFD do disco (faltavam os 2 ultimos quadros):

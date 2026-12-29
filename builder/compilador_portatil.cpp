@@ -21,6 +21,7 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr const char* kZigTopo   = "zig-windows-x86_64-0.13.0/";
+constexpr const char* kLlvmTopo  = "llvm-mingw-20240619-ucrt-x86_64/";
 constexpr const char* kCmakeTopo = "cmake-3.30.5-windows-x86_64/";
 
 void gravar(const fs::path& p, const std::string& s) {
@@ -82,6 +83,17 @@ bool podado(const std::string& rel) {
     return comeca(rel, "lib/libc/include/") && !comeca(rel, "lib/libc/include/any-windows-any/");
 }
 
+// O que do llvm-mingw nao serve para compilar o jogo x86-64: os outros alvos (ARM, ARM64, x86 de 32 bits), o depurador com o
+// Python, o clangd, o clang-tidy e o clang-format. O mesmo filtro esta em tools/dev/conferir_compilador_portatil.py.
+bool podado_llvm(const std::string& rel) {
+    for (const char* p : {"aarch64-w64-mingw32/", "armv7-w64-mingw32/", "i686-w64-mingw32/", "python/", "bin/aarch64-", "bin/armv7-",
+                          "bin/i686-", "bin/lldb", "bin/liblldb", "bin/libpython", "bin/clangd", "bin/clang-tidy", "bin/clang-format",
+                          "bin/run-clang-tidy", "bin/git-clang-format", "bin/scan-build-py", "bin/analyze-build", "bin/intercept-build",
+                          "lib/libscanbuild/", "lib/libear/"})
+        if (comeca(rel, p)) return true;
+    return false;
+}
+
 void extrair(const Pedido& p, const fs::path& zip, const fs::path& dir, disc::ArchiveSelection sel, double f0, double f1,
              const char* oque) {
     try {
@@ -120,6 +132,29 @@ set(CMAKE_RC_COMPILER  "${_bs_zig}")
 set(CMAKE_AR     "${_bs_tc}/bin/bs-ar.cmd"     CACHE FILEPATH "" FORCE)
 set(CMAKE_RANLIB "${_bs_tc}/bin/bs-ranlib.cmd" CACHE FILEPATH "" FORCE)
 set(CMAKE_USER_MAKE_RULES_OVERRIDE "${_bs_tc}/bs-regras.cmake")
+# so o que esta no compilador e no kit: nada de bibliotecas nem cabecalhos de outras instalacoes do sistema
+set(CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH OFF)
+set(CMAKE_FIND_USE_CMAKE_SYSTEM_PATH OFF)
+set(CMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY ON)
+)";
+
+const char* const kToolchainProton = R"(# Blue Stinger Builder: compilador portatil no Wine/Proton (llvm-mingw 20240619: Clang/LLD 18.1.8, alvo
+# x86_64-w64-mingw32 com o mingw-w64 e a libc++ estatica, CPU base). Montado pelo Builder a partir dos downloads oficiais
+# conferidos (builder/compilador_portatil.cpp). As opcoes de fidelidade (-fno-strict-aliasing -fwrapv -ffp-contract=off) vem
+# do CMakeLists.txt do kit, as mesmas do Zig e do Linux.
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR AMD64)
+get_filename_component(_bs_tc "${CMAKE_CURRENT_LIST_DIR}" ABSOLUTE)
+set(_bs_bin "${_bs_tc}/llvm/bin")
+set(CMAKE_C_COMPILER   "${_bs_bin}/x86_64-w64-mingw32-clang.exe")
+set(CMAKE_CXX_COMPILER "${_bs_bin}/x86_64-w64-mingw32-clang++.exe")
+set(CMAKE_ASM_COMPILER "${_bs_bin}/x86_64-w64-mingw32-clang.exe")
+set(CMAKE_RC_COMPILER  "${_bs_bin}/x86_64-w64-mingw32-windres.exe")
+set(CMAKE_AR     "${_bs_bin}/llvm-ar.exe"     CACHE FILEPATH "" FORCE)
+set(CMAKE_RANLIB "${_bs_bin}/llvm-ranlib.exe" CACHE FILEPATH "" FORCE)
+set(CMAKE_C_FLAGS_INIT   "-march=x86-64 -mtune=generic")
+set(CMAKE_CXX_FLAGS_INIT "-march=x86-64 -mtune=generic")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-static")
 # so o que esta no compilador e no kit: nada de bibliotecas nem cabecalhos de outras instalacoes do sistema
 set(CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH OFF)
 set(CMAKE_FIND_USE_CMAKE_SYSTEM_PATH OFF)
@@ -192,9 +227,17 @@ std::string hash_arvore(const fs::path& pasta) {
     return util::sha256Hex(lista.data(), lista.size());
 }
 
+const Conjunto& conjunto(bool proton) {
+    static const Conjunto zig{false, kVersao, kArvoreSha256, {std::begin(kPecas), std::end(kPecas)}};
+    static const Conjunto llvm{true, kVersaoProton, kArvoreProton, {kPecaLlvmMingw, kPecas[1], kPecas[2], kPecas[3]}};
+    return proton ? llvm : zig;
+}
+
+const Conjunto& conjunto() { return conjunto(!plat::wine_version().empty()); }
+
 std::vector<std::string> resumo() {
     std::vector<std::string> v;
-    for (const Peca& p : kPecas)
+    for (const Peca& p : conjunto().pecas)
         v.push_back(std::string(p.nome) + " (" + p.licenca + "), " +
                     (p.bytes >= 1000000 ? std::to_string((p.bytes + 999999) / 1000000) + " MB" : std::to_string((p.bytes + 999) / 1000) + " KB") +
                     ", de " + p.url + ", conferido pelo SHA-256");
@@ -203,13 +246,13 @@ std::vector<std::string> resumo() {
 
 uint64_t bytes_do_download() {
     uint64_t t = 0;
-    for (const Peca& p : kPecas) t += p.bytes;
+    for (const Peca& p : conjunto().pecas) t += p.bytes;
     return t;
 }
 
 fs::path pasta_padrao() {
     for (const fs::path& raiz : plat::cache_roots_privadas()) {
-        const fs::path p = raiz / "compilador" / kVersao;
+        const fs::path p = raiz / "compilador" / conjunto().versao;
         if (plat::build_path_ok(p) && p.native().size() <= plat::max_cache_path()) return p;
     }
     return {};
@@ -229,7 +272,10 @@ bool pronta(const fs::path& pasta, std::string* motivo, const std::string& esper
     return true;
 }
 
-std::shared_ptr<void> preparar(const Pedido& p) {
+std::shared_ptr<void> preparar(const Pedido& pedido) {
+    const Conjunto& cj = conjunto(pedido.proton);
+    Pedido          p  = pedido;
+    if (p.arvore.empty()) p.arvore = cj.arvore;
     std::string     motivo;
     std::error_code ec;
     fs::create_directories(p.pasta.parent_path(), ec);
@@ -275,8 +321,8 @@ std::shared_ptr<void> preparar(const Pedido& p) {
         }
     } limpa{tmp};
     // 1. os downloads conferidos (a soma do tamanho reparte a barra)
-    const std::vector<Peca> pecas = p.pecas.empty() ? std::vector<Peca>(std::begin(kPecas), std::end(kPecas)) : p.pecas;
-    if (pecas.size() != std::size(kPecas)) throw std::runtime_error("compilador portatil: lista de pecas invalida");
+    const std::vector<Peca> pecas = p.pecas.empty() ? cj.pecas : p.pecas;
+    if (pecas.size() != cj.pecas.size()) throw std::runtime_error("compilador portatil: lista de pecas invalida");
     double total = 0;
     for (const Peca& peca : pecas) total += double(peca.bytes);
     double f = 0;
@@ -302,11 +348,17 @@ std::shared_ptr<void> preparar(const Pedido& p) {
     // 2. extrair numa pasta temporaria (uma montagem interrompida nunca fica no lugar da boa)
     fs::remove_all(tmp, ec);
     if (ec) throw std::runtime_error("nao foi possivel limpar " + path_text(tmp));
-    disc::ArchiveSelection zig;
-    zig.maxEntries = 30000, zig.maxBytes = 1ull << 30;
-    zig.keep       = [](const std::string& n) { return comeca(n, kZigTopo) && !podado(n.substr(std::string(kZigTopo).size())); };
-    extrair(p, downloads / pecas[0].arquivo, tmp / "zig.x", zig, 0.70, 0.85, "o Zig");
-    subir(tmp / "zig.x", kZigTopo, tmp / "zig");
+    disc::ArchiveSelection compilador;
+    compilador.maxEntries = 30000, compilador.maxBytes = 1ull << 30;
+    if (cj.proton) {
+        compilador.keep = [](const std::string& n) { return comeca(n, kLlvmTopo) && !podado_llvm(n.substr(std::string(kLlvmTopo).size())); };
+        extrair(p, downloads / pecas[0].arquivo, tmp / "llvm.x", compilador, 0.70, 0.85, "o llvm-mingw");
+        subir(tmp / "llvm.x", kLlvmTopo, tmp / "llvm");
+    } else {
+        compilador.keep = [](const std::string& n) { return comeca(n, kZigTopo) && !podado(n.substr(std::string(kZigTopo).size())); };
+        extrair(p, downloads / pecas[0].arquivo, tmp / "zig.x", compilador, 0.70, 0.85, "o Zig");
+        subir(tmp / "zig.x", kZigTopo, tmp / "zig");
+    }
     disc::ArchiveSelection cmake;
     cmake.maxEntries = 30000, cmake.maxBytes = 1ull << 30;
     cmake.keep       = [](const std::string& n) {
@@ -319,23 +371,34 @@ std::shared_ptr<void> preparar(const Pedido& p) {
     ninja.keep = [](const std::string& n) { return n == "ninja.exe"; };
     extrair(p, downloads / pecas[2].arquivo, tmp / "bin", ninja, 0.95, 0.97, "o Ninja");
     // 3. invocadores, toolchain do CMake, licencas e o VERSAO.txt
-    gravar(tmp / "bin" / "bs-ar.cmd", "@\"%~dp0..\\zig\\zig.exe\" ar %*\r\n");
-    gravar(tmp / "bin" / "bs-ranlib.cmd", "@\"%~dp0..\\zig\\zig.exe\" ranlib %*\r\n");
-    gravar(tmp / "bs-toolchain.cmake", kToolchainCmake);
-    gravar(tmp / "bs-regras.cmake", kRegras);
-    const std::pair<fs::path, const char*> licencas[] = {
-        {tmp / "zig" / "LICENSE", "Zig-LICENSE.txt"},
-        {tmp / "zig" / "lib" / "libc" / "mingw" / "COPYING", "mingw-w64-COPYING.txt"},
-        {tmp / "zig" / "lib" / "libcxx" / "LICENSE.TXT", "libcxx-LICENSE.txt"},
-        {tmp / "cmake" / "doc" / "cmake" / "Copyright.txt", "CMake-Copyright.txt"},
-        {downloads / pecas[3].arquivo, "Ninja-COPYING.txt"}};
+    std::vector<std::pair<fs::path, const char*>> licencas;
+    if (cj.proton) {
+        gravar(tmp / "bs-toolchain.cmake", kToolchainProton);
+        const fs::path l = tmp / "llvm", w = l / "x86_64-w64-mingw32" / "share" / "mingw32";
+        licencas = {{l / "LICENSE.TXT", "libcxx-LICENSE.txt"},  // o LLVM inteiro, inclusive libc++, libunwind e compiler-rt
+                    {w / "COPYING", "mingw-w64-COPYING.txt"},
+                    {w / "COPYING.MinGW-w64.txt", "mingw-w64-COPYING.MinGW-w64.txt"},
+                    {w / "COPYING.MinGW-w64-runtime.txt", "mingw-w64-COPYING.runtime.txt"},
+                    {w / "COPYING.winpthreads.txt", "mingw-w64-COPYING.winpthreads.txt"}};
+    } else {
+        gravar(tmp / "bin" / "bs-ar.cmd", "@\"%~dp0..\\zig\\zig.exe\" ar %*\r\n");
+        gravar(tmp / "bin" / "bs-ranlib.cmd", "@\"%~dp0..\\zig\\zig.exe\" ranlib %*\r\n");
+        gravar(tmp / "bs-toolchain.cmake", kToolchainCmake);
+        gravar(tmp / "bs-regras.cmake", kRegras);
+        licencas = {{tmp / "zig" / "LICENSE", "Zig-LICENSE.txt"},
+                    {tmp / "zig" / "lib" / "libc" / "mingw" / "COPYING", "mingw-w64-COPYING.txt"},
+                    {tmp / "zig" / "lib" / "libcxx" / "LICENSE.TXT", "libcxx-LICENSE.txt"}};
+    }
+    licencas.push_back({tmp / "cmake" / "doc" / "cmake" / "Copyright.txt", "CMake-Copyright.txt"});
+    licencas.push_back({downloads / pecas[3].arquivo, "Ninja-COPYING.txt"});
     for (const auto& [de, nome] : licencas) {
         fs::create_directories(tmp / "licencas", ec);
         fs::copy_file(de, tmp / "licencas" / nome, fs::copy_options::overwrite_existing, ec);
         if (ec) throw std::runtime_error("licenca ausente no download: " + path_text(de));
     }
-    std::string versao = "Zig 0.13.0 (Clang/LLD 18), alvo x86_64-windows-gnu (mingw-w64, libc++ estatica), CPU base\n"
-                         "CMake 3.30.5 e Ninja 1.12.1 oficiais\n";
+    std::string versao = cj.proton ? "llvm-mingw 20240619 (Clang/LLD 18.1.8), alvo x86_64-w64-mingw32 (mingw-w64, libc++ estatica), CPU base\n"
+                                   : "Zig 0.13.0 (Clang/LLD 18), alvo x86_64-windows-gnu (mingw-w64, libc++ estatica), CPU base\n";
+    versao += "CMake 3.30.5 e Ninja 1.12.1 oficiais\n";
     for (const Peca& peca : pecas) versao += std::string(peca.arquivo) + " " + peca.sha256 + "\n";
     gravar(tmp / "VERSAO.txt", versao);
     // 4. a montagem tem de dar exatamente a arvore esperada antes de ir para o lugar

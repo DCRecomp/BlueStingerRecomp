@@ -4,9 +4,9 @@
 // toca (MoviePlayback) decide QUAL quadro mostrar pela posicao do relogio logico do jogo. O quadro fica
 // em memoria (ARGB), sem textura ou superficie de API grafica: o renderer (hoje o host, no N7 o Vulkan)
 // o recebe como esta.
-//   Windows: Media Foundation (video/mf_movie.h). Linux: SFD do disco (video/sfd_movie.cpp) e, para mods em outro formato,
-//   o ffmpeg do sistema como processo separado (video/ffmpeg_movie.cpp), escolhidos pelo conteudo do arquivo
-//   (video/movie_decoder_posix.cpp).
+//   SFD do disco: video/sfd_movie.cpp, nos dois sistemas. Outros formatos: no Windows o Media Foundation (video/mf_movie.h),
+//   no Linux o ffmpeg do sistema como processo separado (video/ffmpeg_movie.cpp). Quem escolhe, pelo conteudo do arquivo, e
+//   video/movie_decoder_win.cpp ou video/movie_decoder_posix.cpp.
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -42,9 +42,10 @@ public:
     virtual void close() = 0;
 };
 
-// O decodificador da plataforma (Windows: Media Foundation; Linux: SFD ou ffmpeg, pelo conteudo).
+// O decodificador da plataforma (SFD, ou Media Foundation no Windows e ffmpeg no Linux, pelo conteudo).
 std::unique_ptr<IMovieDecoder> make_movie_decoder();
-// O decodificador toca os SFD do disco direto, sem a conversao do Builder (Linux).
+// Os filmes do jogo sao os SFD do disco, sem a conversao do Builder (Linux). No Windows, false: o SFD toca so no lugar de um
+// filme que o Builder nao converteu.
 bool plays_disc_movies();
 // Ha decodificador para este arquivo nesta maquina. Windows: sempre (o Media Foundation tenta e falha com mensagem). Linux:
 // SFD e MPEG pelo pl_mpeg; outros formatos (MP4 de mod) so com `ffmpeg` e `ffprobe` no PATH. O catalogo usa isto para

@@ -63,15 +63,20 @@ else()
 endif()
 target_link_libraries(bs_native_text PUBLIC bs_native_api PRIVATE freetype)
 
-if(WIN32)
-  target_sources(bs_native_video PRIVATE video/mf_movie.cpp video/subtitles_dwrite.cpp)
-else()
-  # N9-L: os SFD do disco, decodificados na hora (pl_mpeg + ADX); MP4 de mod pelo ffmpeg externo
-  target_sources(bs_native_video PRIVATE video/sfd_movie.cpp video/sfd_media.cpp video/sfd_info.cpp video/pl_mpeg_impl.c
-                 video/movie_decoder_posix.cpp video/ffmpeg_movie.cpp video/subtitles_text_posix.cpp)
-  target_include_directories(bs_native_video PRIVATE ${PROJECT_SOURCE_DIR}/third_party/pl_mpeg)
-  target_link_libraries(bs_native_video PUBLIC bs_native_text)
+# N9-L: os SFD do disco, decodificados na hora (pl_mpeg + ADX). No Windows so quando o Builder nao converteu os filmes
+# (Wine/Proton: o Media Foundation deles nao grava H.264)
+target_sources(bs_native_video PRIVATE video/sfd_movie.cpp video/sfd_media.cpp video/sfd_info.cpp video/pl_mpeg_impl.c
+               video/movie_container.cpp)
+target_include_directories(bs_native_video PRIVATE ${PROJECT_SOURCE_DIR}/third_party/pl_mpeg)
+if(NOT MSVC)
   set_source_files_properties(video/pl_mpeg_impl.c PROPERTIES COMPILE_OPTIONS -w)
+endif()
+if(WIN32)
+  target_sources(bs_native_video PRIVATE video/mf_movie.cpp video/movie_decoder_win.cpp video/subtitles_dwrite.cpp)
+else()
+  # MP4 de mod pelo ffmpeg externo
+  target_sources(bs_native_video PRIVATE video/movie_decoder_posix.cpp video/ffmpeg_movie.cpp video/subtitles_text_posix.cpp)
+  target_link_libraries(bs_native_video PUBLIC bs_native_text)
 endif()
 target_link_libraries(bs_native_video PUBLIC bs_native_api PRIVATE tomlplusplus::tomlplusplus
                       $<$<PLATFORM_ID:Windows>:mfplat;mfreadwrite;mfuuid;ole32;d2d1;dwrite;windowscodecs>)

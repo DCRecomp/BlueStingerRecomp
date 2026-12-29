@@ -3529,6 +3529,32 @@ somente leitura está em `docs/N8-7-DIAGNOSTICO.md`. A regressão parou nas refe
     N8.0 16/16 (179 exceções) e N8.7 16/16 com o exe `2d393379…`;
   - N7 permanece em 95% (falta o quadro de fog pareado e o encerramento formal). Próximo: N8.8.
 
+### Instalação pelo Proton: filmes e compilador (2026-12-29)
+
+O Builder do Windows não terminava a instalação no Proton por dois motivos: o Media Foundation do Wine não grava H.264 (`0x80004001`) e o Zig não funciona no Wine. Agora a falha do Media Foundation não para a instalação e o jogo do Windows toca os SFD do disco; no Wine, e só nele, o Builder usa o llvm-mingw 20240619. No Windows, o Zig e a conversão dos filmes continuam como antes. Detalhes, inclusive do código de saída: `docs/RECOMPLAUNCHER.md`.
+
+*The Windows Builder could not finish the installation under Proton for two reasons: Wine's Media Foundation cannot write H.264 (`0x80004001`) and Zig does not work on Wine. A Media Foundation failure no longer stops the installation and the Windows game plays the SFD movies from the disc; on Wine, and only there, the Builder uses llvm-mingw 20240619. On Windows, Zig and the movie conversion stay as before. Details, including the exit code: `docs/RECOMPLAUNCHER.md`.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-29 | Instalação no Proton, do disco à troca da pasta / Installation under Proton, from the disc to the folder swap | GE-Proton10-4 pelo umu, no WSL, com imagem CDI: llvm-mingw, 16 filmes do disco, `--verify-data` e `--headless 120` / through umu, on WSL, with a CDI image |
+| 2026-12-29 | Instalação por cima, com saves, ajustes e mods mantidos: código 0 / Installation over a previous one, with saves, settings and mods kept: exit code 0 | mesmas condições; SHA-256 de 8 arquivos de teste antes e depois / same conditions; SHA-256 of 8 test files before and after |
+| 2026-12-29 | Imagem inválida por cima de uma instalação: código 1 e nada muda / Invalid image over an installation: exit code 1 and nothing changes | mesmas condições, com o caminho `Z:`; nome, tamanho e data dos 2140 arquivos iguais / same conditions, with the `Z:` path; name, size and date of all 2140 files unchanged |
+| 2026-12-29 | O jogo abre no Proton com janela, imagem, som e o filme de abertura / The game opens under Proton with window, image, sound and the opening movie | WSLg, desenho por software em 4:3; som medido na saída do PulseAudio / software rendering at 4:3; sound measured at the PulseAudio output |
+| 2026-12-29 | Zig e llvm-mingw: 5986 de 5987 passos com o mesmo estado, mesmo som e mesmos quadros / Zig and llvm-mingw: 5986 of 5987 steps with the same state, same sound and same frames | `passo_newgame_exploracao.txt`, 40 000 VBlanks no Windows, sem janela. No passo 3846 mudam os últimos dígitos de contas com vírgula (posições e ângulos); no seguinte a memória inteira volta a ser igual / on Windows, without a window. At step 3846 the last digits of some floating-point values differ (positions and angles); by the next step the whole memory is equal again |
+| 2026-12-29 | Com os filmes do disco no lugar dos MP4, só mudam os quadros dos filmes / With the disc movies instead of the MP4 files, only the movie frames change | mesmo roteiro; som igual; diferença de até 12 em 255 nas amostras vistas / same script; same sound; differences of up to 12 in 255 in the samples checked |
+| 2026-12-29 | O filme widescreen do pacote abre no Proton / The widescreen movie of the pack opens under Proton | `NEWGAME.mp4` até o fim, com tons um pouco mais escuros do que no Windows / played to the end, with slightly darker shades than on Windows |
+| 2026-12-29 | Windows comum: ainda usa o Zig e converte os 16 filmes / Ordinary Windows: still uses Zig and converts the 16 movies | instalação completa com cache novo; hash da pasta do Zig igual ao fixado / full installation with a new cache; Zig folder hash equal to the pinned one |
+| 2026-12-29 | Filme de mod que não abre dá lugar ao original / A mod movie that does not open gives way to the original | `video_mods_broken_plays_original`: 2 falhas no código anterior, 0 no novo / 2 failures on the previous code, 0 on the new one |
+
+Rodaram só os testes ligados à mudança: `video` (55 casos), `ui` (26) e `unit` (452), sem falhas. A suíte completa não rodou.
+
+*Only the tests related to the change were run: `video` (55 cases), `ui` (26) and `unit` (452), with no failures. The full suite was not run.*
+
+Não verificado: o RecompLauncher de verdade no Proton, uma placa de vídeo real no Proton (no WSL só há Vulkan por software, lento demais para o jogo), o controle e o jogo no Linux (lá só foram compilados os arquivos alterados). Sem nenhum dispositivo de som no Proton o jogo cai dentro do XAudio2 do Wine; o código de som não mudou aqui e isso não foi tratado. Em uma execução de 140 s o log registrou `[travado]` durante o filme de abertura, com o jogo na espera do ritmo dos quadros; não se repetiu em outra de 100 s, que não chegou ao mesmo ponto. O relógio do WSL usado salta 3,6 s a cada 32 s, o que pode explicar, mas a causa não foi confirmada. A conta exata que difere entre os compiladores no passo 3846 também não foi identificada.
+
+*Not verified: the real RecompLauncher under Proton, a real graphics card under Proton (WSL only has software Vulkan, too slow for the game), the controller and the game on Linux (only the changed files were compiled there). With no sound device at all under Proton the game crashes inside Wine's XAudio2; this change does not address it. In one 140 s run the log recorded `[travado]` (stalled) during the opening movie, with the game waiting on frame pacing; it did not repeat in a 100 s run, which did not reach the same point. The clock of the WSL used jumps 3.6 s every 32 s, which may explain it, but the cause is not confirmed. The exact operation that differs between the compilers at step 3846 was not identified either.*
+
 ### Menu de pausa lento (issue #3, 2026-12-21)
 
 Causa: o menu da Remastered é desenhado na CPU, na resolução da saída, e cada pixel de cada camada convertia a cor de ponto flutuante para inteiro (quatro `lround`). Esse desenho se repete a cada passo do aparecimento e a cada troca de seleção. `Canvas::span` converte a cor uma vez por trecho de linha; só bordas e cantos continuam pixel a pixel.

@@ -52,7 +52,8 @@ cartao, modo antigo, temporario) e informe o caso.
 Filmes
 ------
 Os filmes do jogo tocam como MP4 convertidos pelo Builder a partir do seu disco (data\video),
-com Media Foundation. Mods de video em mods\video; legendas: --legendas <idioma>. Sem a pasta
+com Media Foundation. Se a conversao nao foi possivel (Proton, Wine ou Windows sem codificador),
+tocam direto no formato do disco. Mods de video em mods\video; legendas: --legendas <idioma>. Sem a pasta
 data\video (pacote montado sem filmes), o jogo pula os filmes.
 Se algum filme se comportar diferente do esperado: BlueStinger.exe --video legado (decodificador
 original, temporario) e informe o caso.
