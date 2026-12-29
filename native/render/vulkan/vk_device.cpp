@@ -292,6 +292,7 @@ public:
         if (it == texs_.end()) return Error::InvalidHandle;
         const size_t bytes = size_t(it->second.desc.width) * it->second.desc.height * 4;
         if (data.size() < bytes) return Error::OutOfRange;
+        settle();  // os envios do quadro em voo so saem da lista quando ele termina
         // a copia vai no proximo quadro (antes do passe de render); o dado fica na area de envio
         const size_t off = uploadBytes_.size();
         uploadBytes_.insert(uploadBytes_.end(), data.begin(), data.begin() + bytes);
@@ -305,7 +306,7 @@ public:
     void destroy_texture(TextureHandle h) override {
         auto it = texs_.find(h.value);
         if (it == texs_.end()) return;
-        // sem quadro em voo (cada submit espera o seu): pode destruir ja
+        settle();  // sem quadro em voo: pode destruir ja
         f_.vkFreeDescriptorSets(dev_, texPool_, 1, &it->second.set);
         if (it->second.levels > 1) --st_.mip_textures;
         freeImage(it->second.image);
@@ -315,29 +316,51 @@ public:
     }
 
     Result<void> submit(const CommandList& cl) override {
-        // diagnostico BS_VK_LENTOS=<ms>: cada render mais lento que isso, com o que ele fez (o tempo de GPU, se foi refeito
-        // por falta de espaco nas listas por pixel, pipelines criados, textura enfileirada para este render) - os picos dos
-        // campos (N2, 2026-10-23). Desligado, so chama submitFrame.
+        if (auto r = submit_begin(cl); !r) return r;
+        return submit_finish();
+    }
+
+    // 60 FPS, passo F1: completa o quadro em voo antes de usar o que ele usa
+    void settle() {
+        if (inFlight_) (void)submit_finish();
+    }
+
+    Result<void> submit_begin(const CommandList& cl) override {
+        settle();
+        const auto t0 = std::chrono::steady_clock::now();
+        slow_       = {st_.fragment_retries, pipelinesCreated_, st_.gpu_ms_total, uploadBytes_.size(), 0};
+        const auto r = beginFrame(cl);
+        slow_.ms    = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        inFlight_ = r.ok(), flightCl_ = &cl;
+        if (!r) flightResult_ = r;
+        return r;
+    }
+    Result<void> submit_finish() override {
+        if (!inFlight_) return flightResult_;
+        // quem completa o quadro pode ser a apresentacao (settle), na thread do jogo, com o arredondamento do SH-4; refazer o
+        // quadro que transbordou tem de dar a mesma conta da primeira gravacao
+        const soft::FpEnv fpEnv;
+        const auto t0 = std::chrono::steady_clock::now();
+        inFlight_     = false;
+        flightResult_ = finishFrame(*flightCl_);
+        flightCl_     = nullptr;
+        // diagnostico BS_VK_LENTOS=<ms>: cada render que prendeu a thread do jogo por mais que isso (o envio mais a espera),
+        // com o que ele fez (o tempo de GPU, se foi refeito por falta de espaco nas listas por pixel, pipelines criados,
+        // textura enfileirada para este render) - os picos dos campos (N2, 2026-10-23)
         static const double lentos = [] {
             const char* v = std::getenv("BS_VK_LENTOS");
             return v ? std::atof(v) : 0.0;
         }();
-        if (lentos <= 0) return submitFrame(cl);
-        const auto     t0   = std::chrono::steady_clock::now();
-        const uint64_t ret0 = st_.fragment_retries, pip0 = pipelinesCreated_;
-        const double   gpu0 = st_.gpu_ms_total;
-        const size_t   up0  = uploadBytes_.size();
-        auto           r    = submitFrame(cl);
-        const double   ms   = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        if (ms >= lentos)
+        const double ms = slow_.ms + std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        if (lentos > 0 && ms >= lentos)
             std::fprintf(stderr, "[render-vk] render lento %llu: %.1f ms (GPU %.1f ms; refeito %llu; pipelines novos %llu; textura %zu bytes; %ux%u; camadas %u, fragmentos %u)\n",
-                         static_cast<unsigned long long>(st_.frames), ms, st_.gpu_ms_total - gpu0,
-                         static_cast<unsigned long long>(st_.fragment_retries - ret0),
-                         static_cast<unsigned long long>(pipelinesCreated_ - pip0), up0, w_, h_, lastLayers_, lastFrags_);
-        return r;
+                         static_cast<unsigned long long>(st_.frames), ms, st_.gpu_ms_total - slow_.gpu,
+                         static_cast<unsigned long long>(st_.fragment_retries - slow_.retries),
+                         static_cast<unsigned long long>(pipelinesCreated_ - slow_.pipelines), slow_.bytes, w_, h_, lastLayers_, lastFrags_);
+        return flightResult_;
     }
 
-    Result<void> submitFrame(const CommandList& cl) {
+    Result<void> beginFrame(const CommandList& cl) {
         applyFiltering();  // N9.8 fase 8.1: a filtragem pedida (o quadro anterior terminou: a cerca)
         // N9.7: a agua aprimorada neste quadro: a qualidade ligada, o render do framebuffer e algum desenho translucido de
         // uma textura do catalogo com kMaterialWater; o horizonte e o fundo vem dos y desses desenhos (water_extent)
@@ -383,8 +406,14 @@ public:
             if (writeSlot_ < 0) ++st_.slots_skipped;
         }
         hudPrepare(cl);  // N9.8 fase 8.4: os blocos do HUD deste quadro (antes da gravacao, que pode ser refeita)
+        return record(cl);
+    }
+
+    Result<void> finishFrame(const CommandList& cl) {
         for (int attempt = 0; attempt < 2; ++attempt) {
-            if (auto r = record(cl); !r) return r;
+            if (attempt)
+                if (auto r = record(cl); !r) return r;
+            if (auto r = await(); !r) return r;
             const uint32_t* head = static_cast<const uint32_t*>(headerRead_.map);
             const uint32_t  used = head[0], overflow = head[2];
             st_.max_layers = std::max<uint64_t>(st_.max_layers, head[4]);
@@ -464,6 +493,7 @@ public:
         uint32_t w = 0, h = 0;
         int      idx = -1;
         VkSemaphore unused = VK_NULL_HANDLE;
+        settle();
         if (!seq || !pinShared(seq, img, view, w, h, idx, nullptr, unused)) return false;
         rows = std::min(rows, h > y0 ? h - y0 : 0u);
         bool ok = rows > 0;
@@ -565,6 +595,7 @@ public:
                           std::vector<uint32_t>& out) override {
         PostChain* c = post_chain();
         if (!c || argb.size() < size_t(w) * h) return Error::Unsupported;
+        settle();
         // sem passes, a propria imagem e copiada de volta (TRANSFER_SRC; Validation Layers, N8.7)
         Image  src = makeImage(w, h, VK_FORMAT_B8G8R8A8_UNORM,
                                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
@@ -664,6 +695,7 @@ public:
     void         resize(uint32_t, uint32_t) override {}
 
     Result<void> read_frame(std::vector<uint32_t>& argb, uint32_t& width, uint32_t& height) override {
+        settle();
         width = imageW_, height = imageH_;
         if (fromImage_) {
             argb = frameImage_;
@@ -684,6 +716,17 @@ private:
     VkCommandPool    pool_ = VK_NULL_HANDLE;
     VkCommandBuffer  cmd_ = VK_NULL_HANDLE;
     VkFence          fence_ = VK_NULL_HANDLE;
+    // 60 FPS, passo F1: o quadro enviado e ainda nao completado
+    bool               inFlight_ = false, sentTs_ = false, sentWaterCopy_ = false;
+    const CommandList* flightCl_ = nullptr;
+    Result<void>       flightResult_ = Error::NotFound;
+    std::chrono::steady_clock::time_point sentAt_;
+    struct {
+        uint64_t retries = 0, pipelines = 0;
+        double   gpu = 0;
+        size_t   bytes = 0;
+        double   ms = 0;
+    } slow_;  // BS_VK_LENTOS
     uint64_t         pipelinesCreated_ = 0;  // diagnostico BS_VK_LENTOS
     uint32_t         lastLayers_ = 0, lastFrags_ = 0;  // BS_VK_LENTOS: maior lista e fragmentos do ultimo render
     VulkanStats      st_;
@@ -692,7 +735,7 @@ private:
     bool             alwaysSlot_ = false;  // N9.5 fase 1: slot tambem na escala 1 (o quadro largo)
     bool             surfaceExt_ = false, swapchainExt_ = false;  // apresentacao direta possivel (N7c)
     bool             budgetExt_ = false;                          // N9.5 fase 5C: VK_EXT_memory_budget (so com a telemetria)
-    VkQueryPool      tsPool_ = VK_NULL_HANDLE;                    // N9.5 fase 5C: timestamps por etapa (so com a telemetria)
+    VkQueryPool      tsPool_ = VK_NULL_HANDLE;                    // N9.5 fase 5C: timestamps por etapa
     std::unique_ptr<PresenterImpl> presenter_;
     std::unique_ptr<PostChain>     post_;
     std::mutex                     postMutex_;
@@ -1633,6 +1676,25 @@ private:
         std::memcpy(lightBuf_.map, lights_.data(), lights_.size() * sizeof(LightGpu));
     }
 
+    // Os instantes de GPU de um render (timing()): cada um marca o fim da etapa do nome
+    enum Ts : uint32_t { kTsStart, kTsUploads, kTsPassA, kTsAo, kTsLight, kTsShadows, kTsAa, kTsRaster, kTsResolve, kTsOutput, kTsCount };
+    // Os efeitos entre o passe A e o B, na ordem, com o tempo de GPU de cada um
+    bool sceneEffects(const CommandList& cl, bool ts) {
+        auto mark = [&](Ts t) {
+            if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, t);
+        };
+        mark(kTsPassA);
+        if (!ambientOcclusion(cl)) return false;
+        mark(kTsAo);
+        if (!lighting(cl)) return false;
+        mark(kTsLight);
+        if (!volumes(cl)) return false;
+        mark(kTsShadows);
+        if (!edgeAntialiasing(cl)) return false;
+        mark(kTsAa);
+        return true;
+    }
+
     // N9.6 fase 3: o passe da luz das fontes, depois do AO e antes dos volumes (so com luz no quadro)
     bool lighting(const CommandList& cl) {
         if (lights_.empty() || !lightObjects()) return true;
@@ -2118,6 +2180,7 @@ private:
     }
     // um envio fora do quadro, na fila do renderizador, esperado pela cerca (o quadro anterior ja terminou)
     bool oneShot(const std::function<void(VkCommandBuffer)>& rec) {
+        settle();
         f_.vkResetCommandBuffer(cmd_, 0);
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -2573,7 +2636,7 @@ private:
                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
         // N9.5 fase 5C (BS_TELEMETRIA): os tempos de GPU por etapa, lidos depois da cerca que o render ja espera
         const bool ts = timing();
-        if (ts) f_.vkCmdResetQueryPool(cmd_, tsPool_, 0, 5), f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, tsPool_, 0);
+        if (ts) f_.vkCmdResetQueryPool(cmd_, tsPool_, 0, kTsCount), f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, tsPool_, kTsStart);
         // envios de textura pendentes
         // diagnostico BS_VK_ENVIOS=1: cada envio (render, textura, tamanho, nova ou atualizada, deslocamento na area de envio)
         static const bool envios = std::getenv("BS_VK_ENVIOS") != nullptr;
@@ -2617,7 +2680,7 @@ private:
         clear[2].color.uint32[0] = 0;  // N8.7: o bit de sombra
         VkRenderPassBeginInfo rb{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         rb.renderPass = pass_, rb.framebuffer = fb_, rb.renderArea = {{0, 0}, {w_, h_}}, rb.clearValueCount = 3, rb.pClearValues = clear;
-        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, 1);  // os envios terminaram
+        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, kTsUploads);  // os envios terminaram
         diagMark(cmd_, "render: passe A");
         f_.vkCmdBeginRenderPass(cmd_, &rb, VK_SUBPASS_CONTENTS_INLINE);
         // com a profundidade crua, o clamp do depthClamp vai a +-1e30 (o 1/w do jogo cabe; o shader escreve gl_FragDepth)
@@ -2635,7 +2698,7 @@ private:
         auto toB = [&]() -> bool {
             f_.vkCmdEndRenderPass(cmd_);
             diagMark(cmd_, "render: AO, luz e volumes");
-            if (!ambientOcclusion(cl) || !lighting(cl) || !volumes(cl) || !edgeAntialiasing(cl)) return false;
+            if (!sceneEffects(cl, ts)) return false;
             diagMark(cmd_, "render: depois dos volumes");
             if (waterFrame) {
                 // N9.7: fotografia da cena opaca depois dos volumes. A agua, desenhada no passe B, pode entao refletir
@@ -2728,13 +2791,12 @@ private:
         }
         if (!inB) {  // sem translucidas: so o passe A (e os volumes)
             f_.vkCmdEndRenderPass(cmd_);
-            if (!ambientOcclusion(cl) || !lighting(cl) || !volumes(cl) || !edgeAntialiasing(cl))
-                return fail("AO, luz, volumes ou antialiasing");
+            if (!sceneEffects(cl, ts)) return fail("AO, luz, volumes ou antialiasing");
         } else {
             if (!second) f_.vkCmdNextSubpass(cmd_, VK_SUBPASS_CONTENTS_INLINE);
             f_.vkCmdEndRenderPass(cmd_);  // cor em GENERAL (dependencia externa: compute e transferencia)
         }
-        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, 2);  // passes A e B e os volumes
+        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, kTsRaster);  // passes A e B e os volumes
         if (prep_.has_autosort) {
             diagMark(cmd_, "render: resolve");
             f_.vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_COMPUTE, resolve_);
@@ -2745,7 +2807,7 @@ private:
             imageBarrier(color_.img, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
         }
-        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, 3);  // o resolve
+        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, kTsResolve);  // o resolve
         bufferBarrier(heads_.buf, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                       VK_ACCESS_TRANSFER_READ_BIT);
         // N7c: a imagem do alvo vai para o slot da apresentacao (a escrita do color_ ja terminou: barreira de quem chama)
@@ -2799,7 +2861,7 @@ private:
         VkMemoryBarrier hb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         hb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, hb.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
         f_.vkCmdPipelineBarrier(cmd_, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, nullptr, 0, nullptr);
-        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, 4);  // a saida (slot, reducao, leitura)
+        if (ts) f_.vkCmdWriteTimestamp(cmd_, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, tsPool_, kTsOutput);  // a saida (slot, reducao, leitura)
         diagMark(cmd_, "render: fim (slot, reducao, leitura)");
         f_.vkEndCommandBuffer(cmd_);
         VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -2816,7 +2878,7 @@ private:
             return v ? std::atoi(v) : 0;
         }();
         if (idleMs > 0) std::this_thread::sleep_for(std::chrono::milliseconds(idleMs));
-        const auto t0 = std::chrono::steady_clock::now();
+        sentAt_ = std::chrono::steady_clock::now(), sentTs_ = ts, sentWaterCopy_ = copiedWaterScene;
         namespace dg = bs::native::diag;  // BS_TRAVAS (N8.8, H9): desligado, so a leitura de um bool
         dg::set_render(st_.frames);
         // dentro da trava so os instantes (mark); o registro (between) depois de solta-la (revisao Codex 2026-11-01)
@@ -2836,6 +2898,14 @@ private:
             if (r != VK_SUCCESS) return fail("vkQueueSubmit", r);  // como antes: com a trava na mao
         }
         dg::between(dg::Stall::GameQueueLock, a0, a1), dg::between(dg::Stall::GameSubmit, a1, a2);
+        return {};
+    }
+
+    // espera o quadro enviado por record() e le o que ele mediu
+    Result<void> await() {
+        namespace dg = bs::native::diag;
+        const auto w0 = std::chrono::steady_clock::now();
+        VkResult   r  = VK_SUCCESS;
         {
             const uint64_t tf = dg::start();
             r                 = f_.vkWaitForFences(dev_, 1, &fence_, VK_TRUE, UINT64_MAX);
@@ -2859,27 +2929,36 @@ private:
             }
             dg::between(dg::Stall::GameQueueLock, b0, b1), dg::between(dg::Stall::GameWaitIdle, b1, b2);
         }
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        st_.gpu_ms_total += ms, st_.gpu_ms_max = std::max(st_.gpu_ms_max, ms);
-        if (copiedWaterScene) waterSceneReady_ = true;
-        if (ts) {  // N9.5 fase 5C: o render ja terminou (cerca e fila ociosa): a leitura nao espera nada
-            uint64_t q[5] = {};
-            if (f_.vkGetQueryPoolResults(dev_, tsPool_, 0, 5, sizeof q, q, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+        const auto end = std::chrono::steady_clock::now();
+        // o fim so e visto quando alguem espera: sem os timestamps, o tempo desde o envio e um teto
+        double ms = std::chrono::duration<double, std::milli>(end - sentAt_).count();
+        const double waited = std::chrono::duration<double, std::milli>(end - w0).count();
+        st_.wait_ms_total += waited;
+        if (sentWaterCopy_) waterSceneReady_ = true;
+        if (sentTs_) {  // N9.5 fase 5C: o render ja terminou (cerca e fila ociosa): a leitura nao espera nada
+            uint64_t q[kTsCount] = {};
+            if (f_.vkGetQueryPoolResults(dev_, tsPool_, 0, kTsCount, sizeof q, q, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
                 auto d = [&](int a, int b) { return double(timestamp_delta(q[a], q[b], tsBits_)) * double(tsPeriod_) / 1e6; };
-                telemetry::gpu_frame({d(0, 1), d(1, 2), d(2, 3), d(3, 4)});
+                ms = std::min(ms, d(kTsStart, kTsOutput));
+                if (telemetry::enabled())
+                    telemetry::gpu_frame({d(kTsStart, kTsUploads), d(kTsUploads, kTsRaster), d(kTsRaster, kTsResolve),
+                                          d(kTsResolve, kTsOutput), d(kTsPassA, kTsAo), d(kTsAo, kTsLight), d(kTsLight, kTsShadows),
+                                          d(kTsShadows, kTsAa), waited});
             }
         }
+        st_.gpu_ms_total += ms, st_.gpu_ms_max = std::max(st_.gpu_ms_max, ms);
         if (budgetExt_ && telemetry::enabled() && st_.frames % 60 == 0) queryBudget();
         uploads_.clear();  // ja copiados (uma nova tentativa do quadro nao os repete)
         return {};
     }
 
-    // N9.5 fase 5C: o conjunto de consultas de timestamp (5 por render), criado so com a telemetria e timestamps na fila
+    // N9.5 fase 5C: o conjunto de consultas de timestamp (kTsCount por render), criado se a fila os tem. Desde o passo F1 dos 60
+    // FPS, sempre: a thread do jogo nao espera a GPU, e o tempo de GPU do registro de lentidao e do F5 vem deles
     bool timing() {
-        if (!telemetry::enabled() || tsPeriod_ <= 0 || !f_.vkCreateQueryPool || !f_.vkCmdWriteTimestamp) return false;
+        if (tsPeriod_ <= 0 || !f_.vkCreateQueryPool || !f_.vkCmdWriteTimestamp) return false;
         if (!tsPool_) {
             VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
-            qi.queryType = VK_QUERY_TYPE_TIMESTAMP, qi.queryCount = 5;
+            qi.queryType = VK_QUERY_TYPE_TIMESTAMP, qi.queryCount = kTsCount;
             if (f_.vkCreateQueryPool(dev_, &qi, nullptr, &tsPool_) != VK_SUCCESS) return tsPool_ = VK_NULL_HANDLE, false;
             ++g_live;
         }

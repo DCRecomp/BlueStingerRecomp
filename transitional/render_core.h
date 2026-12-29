@@ -29,10 +29,14 @@ public:
     ~Renderer() override;
 
     // desenha `frame` no dispositivo do modo e preenche `image` (w x h ARGB8888); false = nada desenhado
-    bool draw(uint32_t w, uint32_t h, std::vector<uint32_t>& image);
+    // `pending` (60 FPS, passo F1): no Vulkan nativo, volta com true sem esperar a GPU (complete com render_finish)
+    bool draw(uint32_t w, uint32_t h, std::vector<uint32_t>& image, bool* pending = nullptr);
     // N8.7 (produto): a IR do ListSink no lugar da montagem pelos retornos do decodificador do legado
     bool render_list(const bs::kamui::ListFrame& lf, uint32_t w, uint32_t h,
                      std::vector<uint32_t>& image) override;
+    bool render_begin(const bs::kamui::ListFrame& lf, uint32_t w, uint32_t h, std::vector<uint32_t>& image,
+                      bool& pending) override;
+    bool render_finish(uint32_t w, uint32_t h, std::vector<uint32_t>& image) override;
     void account();  // as estatisticas de cada render (desenhos, fog, sombra, volumes)
     bool soft_render(uint32_t w, uint32_t h, std::vector<uint32_t>& out);
     void compare(std::span<const uint32_t> sw, uint32_t w, uint32_t h);  // Mode::Compare: o Vulkan contra o software
@@ -61,13 +65,22 @@ private:
     static constexpr uint32_t kRecoveries = 3;
     bool vk_render(uint32_t w, uint32_t h, std::vector<uint32_t>& out);
     void drop_vk(bool lost);
+    bool vk_recover(uint32_t w, uint32_t h, std::vector<uint32_t>& out, std::string why);
     bool vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, std::string* why);
+    bool vk_begin(uint32_t w, uint32_t h, std::string* why);
+    bool vk_finish(uint32_t w, uint32_t h, std::vector<uint32_t>& out, std::string* why);
     void dump(std::span<const uint32_t> sw, uint32_t w, uint32_t h, double frac);
 
     // ---- N7b: backend Vulkan ----
     std::shared_ptr<nr::VulkanDevice> vk_;  // o dispositivo do processo (o mesmo da apresentacao direta)
     bool                              vkTried_ = false, vkOk_ = false;
     std::vector<uint32_t>             vkImage_;
+    // o render entre vk_begin e vk_finish: a escala, a largura do quadro largo e os desenhos com os handles do quadro
+    float                             sentScale_ = 1.f;
+    uint32_t                          sentWide_  = 0;
+    bool                              sentInjected_ = false;
+    double                            sentGpu0_ = 0, sentWait0_ = 0;  // totais do dispositivo antes do envio
+    std::vector<nr::Draw>             savedDraws_;
     nr::CommandList                   wideCl_;   // N9.5 fase 1: a IR do quadro largo (a do jogo deslocada)
     std::vector<uint32_t>             wideImg_;  // o quadro largo lido de volta (o recorte central vai ao framebuffer)
     nr::PillarState                   pillar_;   // N9.5 fase 4: o pilar dinamico de cada faixa (histerese)

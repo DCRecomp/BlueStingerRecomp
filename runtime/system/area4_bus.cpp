@@ -47,7 +47,8 @@ bool area4_write(Sh4Context* c, uint32_t target, const uint32_t* data) {
     case Area4Entry::Path::Texture: {
         uint32_t o[8];
         Area4Entry::texture_offsets(target, o);
-        for (int i = 0; i < 8; ++i) std::memcpy(texture_memory() + o[i], &data[i], 4);
+        render_settle(o[0], 16), render_settle(o[1], 16);
+        for (int i = 0; i < 8; ++i) std::memcpy(texture_memory_raw() + o[i], &data[i], 4);
         vram_touch(o[0], 16);
         vram_touch(o[1], 16);
         return true;

@@ -43,6 +43,8 @@ struct RenderPass {
     // 8 MB, se houver)
     static void write_back(Reg reg, void* ctx, const std::vector<uint32_t>& color, uint32_t w, uint32_t h, uint8_t* mem,
                            Touch touch);
+    // a faixa que write_back grava (offset no layout de 32 bits; n = 0: nada); false = da a volta no fim dos 8 MB
+    static bool write_span(Reg reg, void* ctx, uint32_t w, uint32_t h, uint32_t& off, uint32_t& n);
 };
 
 } // namespace bs::kamui

@@ -15,6 +15,7 @@
 #include "pvr/holly_intc.h"
 #include "pvr/holly_sb.h"
 #include "pvr/pvr_video.h"
+#include "system/graphics_ports.h"
 #include "pvr/vram.h"
 #include "render/render_ir.h"
 #include "render/texture_convert.h"
@@ -57,7 +58,7 @@ std::unique_ptr<Renderer> g_core;
 
 Renderer::~Renderer() { drop_vk(false); }
 
-bool Renderer::draw(uint32_t w, uint32_t h, std::vector<uint32_t>& image) {
+bool Renderer::draw(uint32_t w, uint32_t h, std::vector<uint32_t>& image, bool* pending) {
     // <render>:<arquivo> guarda um render; N9.7 (o inventario da agua): <inicio>-<fim>/<passo>:<prefixo> guarda os renders
     // do intervalo, de passo em passo, em <prefixo>.<render>.ir
     struct DumpAt {
@@ -92,6 +93,12 @@ bool Renderer::draw(uint32_t w, uint32_t h, std::vector<uint32_t>& image) {
         for (const TextureKey& k : frame.textures) gfx_probe_texture(k.tcw, k.width, k.height);
     if (mode == Mode::Software) return soft_render(w, h, image);
     if (mode != Mode::Native && mode != Mode::Compare) return false;
+    if (pending && mode == Mode::Native) {  // 60 FPS, passo F1
+        std::string why;
+        if (vk_begin(w, h, &why)) return *pending = true;
+        vkOk_ = vk_recover(w, h, image, std::move(why));
+        return vkOk_ || soft_render(w, h, image);
+    }
     vkOk_ = vk_render(w, h, mode == Mode::Native ? image : vkImage_);
     if (mode == Mode::Native && !vkOk_) return soft_render(w, h, image);
     return mode == Mode::Native && vkOk_;
@@ -101,6 +108,25 @@ bool Renderer::draw(uint32_t w, uint32_t h, std::vector<uint32_t>& image) {
 // decodificador do legado; o resto (dispositivo, texturas, estatisticas) e o mesmo
 bool Renderer::render_list(const bs::kamui::ListFrame& lf, uint32_t w, uint32_t h,
                            std::vector<uint32_t>& image) {
+    bool       pending = false;
+    const bool ok      = render_begin(lf, w, h, image, pending);
+    return pending ? render_finish(w, h, image) : ok;
+}
+
+// 60 FPS, passo F1 (docs/N9-PLANO.md secao 19): completa o render de render_begin. Se a GPU falhou, a recuperacao e a de
+// sempre, com o numero daquele render (a agua e o pilar dependem dele); as texturas sao relidas da memoria de agora
+bool Renderer::render_finish(uint32_t w, uint32_t h, std::vector<uint32_t>& image) {
+    --st.renders;
+    std::string why;
+    vkOk_         = vk_finish(w, h, image, &why) || vk_recover(w, h, image, std::move(why));
+    const bool ok = vkOk_ || soft_render(w, h, image);
+    ++st.renders;
+    return ok;
+}
+
+bool Renderer::render_begin(const bs::kamui::ListFrame& lf, uint32_t w, uint32_t h, std::vector<uint32_t>& image,
+                            bool& pending) {
+    pending = false;
     frame                   = {};
     frame.cl                = lf.cl;
     frame.textures          = lf.textures;
@@ -113,7 +139,7 @@ bool Renderer::render_list(const bs::kamui::ListFrame& lf, uint32_t w, uint32_t 
     st.two_volume += lf.global_two_volume, st.volume_bad_instruction += lf.volume_bad_instruction;
     st.volume_mixed_cull += lf.volume_mixed_cull, st.volume_inclusion += lf.volume_inclusion;
     st.volume_exclusion += lf.volume_exclusion, st.volume_or += lf.volume_or;
-    const bool ok = draw(w, h, image);
+    const bool ok = draw(w, h, image, &pending);
     st.modifier_unclosed += frame.modifier_unclosed;
     ++st.renders;
     account();
@@ -173,7 +199,9 @@ HiresImage Renderer::hires_for(std::span<const uint32_t> shown, uint32_t w, uint
                     bool           off = false;
                     for (int s = 0; s < 24; s += 8) {
                         const int d = std::abs(int((a >> s) & 0xFF) - int((b >> s) & 0xFF));
-                        sum += uint64_t(d), off = off || d > 16;
+                        // o desempate sem os bits que o framebuffer 565 perde: com eles, o render exibido nunca dava 0 e um
+                        // vizinho quase igual ganhava pelo arredondamento (o personagem um quadro atras ou adiante)
+                        sum += uint64_t(std::abs(int((a >> s) & 0xF8) - int((b >> s) & 0xF8))), off = off || d > 16;
                     }
                     bad += off;
                 }
@@ -381,7 +409,11 @@ bool Renderer::soft_fail(const std::string& why) {
 // software ate o fim da sessao (docs/N7-PLANO.md secao 3).
 bool Renderer::vk_render(uint32_t w, uint32_t h, std::vector<uint32_t>& out) {
     std::string why;
-    if (vk_attempt(w, h, out, &why)) return true;
+    return vk_attempt(w, h, out, &why) || vk_recover(w, h, out, std::move(why));
+}
+
+// a primeira tentativa falhou com `why`
+bool Renderer::vk_recover(uint32_t w, uint32_t h, std::vector<uint32_t>& out, std::string why) {
     if (!vk_ && vkTried_ && why.empty()) return false;  // sem Vulkan desde o inicio
     ++st.vk_failures;
     if (why == "textura") return false;  // so este render no software (o dispositivo continua)
@@ -420,6 +452,11 @@ void Renderer::drop_vk(bool lost) {
 }
 
 bool Renderer::vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, std::string* why) {
+    return vk_begin(w, h, why) && vk_finish(w, h, out, why);
+}
+
+// prepara e envia o render; a falha do envio aparece no vk_finish, como a da GPU
+bool Renderer::vk_begin(uint32_t w, uint32_t h, std::string* why) {
     if (!ensure_vk()) return false;
     if (st.renders % 300 == 0) evict(*vk_, vkTex_);
     if (g_replacements) g_replacements->begin_frame();  // N9.8 fase 8.2: o limite de carregamento recomeca
@@ -431,10 +468,9 @@ bool Renderer::vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, st
             *why = "textura";
             return false;
         }
-    const std::vector<nr::Draw> saved = frame.cl.draws;  // a IR do quadro fica com os handles do quadro
+    savedDraws_ = frame.cl.draws;  // a IR do quadro volta aos handles do quadro no vk_finish
     for (nr::Draw& d : frame.cl.draws)
         if (d.state.texture) d.state.texture = handles[d.state.texture.value - 1];
-    uint32_t   rw = 0, rh = 0;
     // N7c: a escala so no nativo (o modo comparar compara na resolucao do jogo)
     const float    sc = mode == Mode::Native ? g_scale : 1.f;
     // N9.5 fase 1: o quadro largo so no nativo e so no render do framebuffer 640x480 (a IR do jogo deslocada; o jogo e o
@@ -502,9 +538,21 @@ bool Renderer::vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, st
     const bool injected = g_fault == Fault::Device || g_fault == Fault::DeviceOnce || g_fault == Fault::DeviceAgain;
     if (g_fault == Fault::Device) g_fault = Fault::DeviceAgain;
     else if (injected) g_fault = Fault::None;
-    const double gpu0 = vk_->stats().gpu_ms_total;  // o dispositivo e o mesmo entre renderizadores: so a diferenca e deste
-    const auto t0 = std::chrono::steady_clock::now();
-    const bool submitted = !injected && vk_->submit(*cl).ok();
+    sentScale_ = sc, sentWide_ = wideW, sentInjected_ = injected;
+    // o dispositivo e o mesmo entre renderizadores: so a diferenca e deste. Lida antes do envio, porque a apresentacao
+    // pode completar o quadro (settle) antes de vk_finish
+    sentGpu0_ = vk_->stats().gpu_ms_total, sentWait0_ = vk_->stats().wait_ms_total;
+    if (!injected) (void)vk_->submit_begin(*cl);
+    return true;
+}
+
+bool Renderer::vk_finish(uint32_t w, uint32_t h, std::vector<uint32_t>& out, std::string* why) {
+    const float    sc       = sentScale_;
+    const uint32_t wideW    = sentWide_;
+    const bool     injected = sentInjected_;
+    uint32_t       rw = 0, rh = 0;
+    const double   gpu0 = sentGpu0_, wait0 = sentWait0_;
+    const bool submitted = !injected && vk_->submit_finish().ok();
     const auto t1        = std::chrono::steady_clock::now();
     // a leitura de volta e sempre na resolucao do jogo (com a escala, a reducao feita na GPU); no quadro largo, o
     // quadro inteiro volta e o framebuffer recebe o recorte central (o 4:3 do jogo)
@@ -514,7 +562,7 @@ bool Renderer::vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, st
         out.resize(size_t(w) * h);
         nr::crop_center(wideImg_.data(), wideW, h, out.data(), w);
     }
-    frame.cl.draws = saved;
+    frame.cl.draws.swap(savedDraws_);
     uint32_t       iw = 0, ih = 0;
     const uint64_t seq = ok && (sc != 1.f || wideW) ? vk_->last_slot(iw, ih) : 0;
     if (ok && (sc != 1.f || wideW)) {
@@ -530,6 +578,7 @@ bool Renderer::vk_attempt(uint32_t w, uint32_t h, std::vector<uint32_t>& out, st
     if (ok) {
         ++st.vk_frames;
         st.vk_fragment_retries = vk_->stats().fragment_retries, st.vk_negative_depth = vk_->stats().negative_depth_frames;
+        st.vk_wait_ms_total += vk_->stats().wait_ms_total - wait0;
         st.vk_gpu_ms_total += vk_->stats().gpu_ms_total - gpu0;
         st.vk_gpu_ms_max = std::max(st.vk_gpu_ms_max, vk_->stats().gpu_ms_total - gpu0);
         st.vk_max_layers   = vk_->stats().max_layers;
@@ -945,6 +994,9 @@ void install(Mode m, uint32_t every) {
 
 const Frame& last_frame() {
     static const Frame empty;
+#if !BS_VALIDACAO
+    render_flush();  // 60 FPS, passo F1: com o render em voo, os desenhos ainda estao com os handles do Vulkan
+#endif
     return g_core ? g_core->frame : empty;
 }
 

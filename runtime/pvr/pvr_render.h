@@ -56,6 +56,13 @@ class PvrListRenderer {
 public:
     virtual ~PvrListRenderer() = default;
     virtual bool render_list(const kamui::ListFrame&, uint32_t, uint32_t, std::vector<uint32_t>&) = 0;
+    // 60 FPS, passo F1: o mesmo em duas metades. render_begin pode voltar com `pending` = true: a GPU ainda desenha e
+    // `image` so vale depois do render_finish (chamado antes de qualquer outro render)
+    virtual bool render_begin(const kamui::ListFrame& lf, uint32_t w, uint32_t h, std::vector<uint32_t>& image, bool& pending) {
+        pending = false;
+        return render_list(lf, w, h, image);
+    }
+    virtual bool render_finish(uint32_t, uint32_t, std::vector<uint32_t>&) { return false; }
 };
 void     pvr_render_set_renderer(PvrListRenderer* renderer);  // nullptr desliga; so o produto
 uint32_t pvr_background_color();                               // cor do plano de fundo do render atual (ISP_BACKGND_T), RGB

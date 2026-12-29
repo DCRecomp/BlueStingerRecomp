@@ -18,7 +18,12 @@ void*         g_hookArg = nullptr;
 
 void pvr_video_frame(std::vector<uint32_t>& argb, uint32_t& width, uint32_t& height) {
     namespace k = kamui;
-    k::scanout(k::DisplayRegs::from([](uint32_t a) { return pvr_reg(a); }), texture_memory(), argb, width, height);
+    const auto r = k::DisplayRegs::from([](uint32_t a) { return pvr_reg(a); });
+    // 60 FPS, passo F1: so espera a GPU se o video mostra o framebuffer que ela ainda desenha
+    uint32_t off = 0, n = 0;
+    if (k::scanout_span(r, off, n)) render_settle(off, n);
+    else render_flush();
+    k::scanout(r, texture_memory_raw(), argb, width, height);
 }
 
 std::string pvr_display_summary() { return {}; }  // a comparacao com a saida do legado so existe na validacao

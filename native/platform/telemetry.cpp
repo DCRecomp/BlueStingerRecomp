@@ -99,6 +99,8 @@ double pct(std::vector<double> v, double p) {  // percentil por posicao (o valor
     return v[i];
 }
 
+constexpr int kGpuStages = 4, kGpuCols = 9;
+
 struct State {
     std::mutex  mu;
     std::FILE*  out = nullptr;
@@ -110,8 +112,8 @@ struct State {
     std::vector<double> ft;     // frametimes (ms): os intervalos entre apresentacoes vistas seguidas
     uint64_t    presented = 0;  // quadros apresentados e vistos (revisao Codex 20261110-041638: nao os intervalos)
     uint64_t    gpuN = 0;
-    double      gpu[4] = {0, 0, 0, 0}, gpuTotal = 0;
-    bool        gpuSeen[4] = {false, false, false, false};
+    double      gpu[kGpuCols] = {}, gpuTotal = 0;  // as 4 etapas, as partes do raster e a espera (GpuFrame)
+    bool        gpuSeen[kGpuCols] = {};
     uint64_t    vblanks = 0;
     uint64_t    gameCpu0 = 0, winCpu0 = 0;
     // a execucao inteira (o resumo)
@@ -188,12 +190,13 @@ void write_header(State& s) {
                  "# BS_TELEMETRIA (N9.5 fase 5C): uma linha por segundo de relogio; na = indisponivel\n"
                  "# medido: quadros, fps e frametime (relogio monotonico entre duas apresentacoes; sem janela: na), CPU por "
                  "thread (tempo de CPU do sistema / tempo de relogio, em %% de um nucleo), GPU por etapa (timestamps do Vulkan, "
-                 "ms medios por render), memoria por categoria (o tamanho das alocacoes do jogo pedido pelo driver, em MiB)\n"
+                 "ms medios por render; ao, luz, sombras e aa sao partes do raster), jogo_espera (a thread do jogo "
+                 "parada esperando a GPU, ms medios por render), memoria por categoria (o tamanho das alocacoes do jogo pedido pelo driver, em MiB)\n"
                  "# medido pelo driver: vram_uso e vram_orcamento (VK_EXT_memory_budget, a memoria local inteira do processo), "
                  "quando a extensao existe\n"
                  "# estimado: nada neste arquivo\n");
     std::fprintf(s.out, "t_s,quadros,fps,ft_p50_ms,ft_p95_ms,ft_p99_ms,ft_max_ms,acima_16_7_pct,acima_25_pct,vblanks,cpu_jogo_pct,cpu_janela_pct,"
-                        "renders_gpu,gpu_envios_ms,gpu_raster_ms,gpu_resolve_ms,gpu_saida_ms,gpu_total_ms");
+                        "renders_gpu,gpu_envios_ms,gpu_raster_ms,gpu_resolve_ms,gpu_saida_ms,gpu_total_ms,gpu_ao_ms,gpu_luz_ms,gpu_sombras_ms,gpu_aa_ms,jogo_espera_ms");
     for (size_t m = 0; m < kMem; ++m) std::fprintf(s.out, ",mem_%s_mib", mem_name(Mem(m)));
     std::fprintf(s.out, ",mem_cpu_mib,vram_uso_mib,vram_orcamento_mib,processo_mib,altura,proporcao\n");
 }
@@ -220,9 +223,12 @@ void write_line(State& s, Clock::time_point now) {
                  win && !s.ft.empty() ? num(100.0 * double(lost) / double(s.ft.size()), 1).c_str() : "na",
                  static_cast<unsigned long long>(vbl), num(gameP, 1).c_str(), num(winP, 1).c_str(),
                  static_cast<unsigned long long>(s.gpuN));
-    for (int k = 0; k < 4; ++k)
+    auto gpuCol = [&](int k) {
         std::fprintf(s.out, ",%s", s.gpuN && s.gpuSeen[k] ? num(s.gpu[k] / double(s.gpuN), 3).c_str() : "na");
+    };
+    for (int k = 0; k < kGpuStages; ++k) gpuCol(k);
     std::fprintf(s.out, ",%s", s.gpuN && s.gpuSeen[1] ? num(s.gpuTotal / double(s.gpuN), 3).c_str() : "na");
+    for (int k = kGpuStages; k < kGpuCols; ++k) gpuCol(k);
     int64_t local = 0;
     for (size_t m = 0; m < kMem; ++m) {
         const int64_t b = g_mem[m][0].load();
@@ -247,7 +253,7 @@ void write_line(State& s, Clock::time_point now) {
     if (std::isfinite(gameP)) s.sumGameCpu += gameP, ++s.cpuLines;
     if (std::isfinite(winP)) s.sumWinCpu += winP;
     s.ft.clear(), s.presented = 0, s.gpuN = 0, s.gpuTotal = 0;
-    for (int k = 0; k < 4; ++k) s.gpu[k] = 0;
+    for (double& v : s.gpu) v = 0;
     s.lastLine = now;
 }
 
@@ -352,7 +358,7 @@ void game_tick() {
         std::lock_guard<std::mutex> l(st().mu);
         State& s = st();
         s.start = s.lastLine = Clock::now(), s.clock.gap(), s.ft.clear(), s.presented = 0, s.gpuN = 0, s.gpuTotal = 0;
-        for (int k = 0; k < 4; ++k) s.gpu[k] = 0;
+        for (double& v : s.gpu) v = 0;
         s.gameCpu0 = g_gameCpu.load(), s.winCpu0 = g_winCpu.load(), s.vblanks = g_vblanks.load();
     }
     if (headless) tick();  // sem janela, o laco do jogo grava as linhas
@@ -382,10 +388,10 @@ void gpu_frame(const GpuFrame& g) {
     if (!enabled() || !counting()) return;
     std::lock_guard<std::mutex> l(st().mu);
     State&       s = st();
-    const double v[4] = {g.uploads, g.raster, g.resolve, g.output};
+    const double v[kGpuCols] = {g.uploads, g.raster, g.resolve, g.output, g.ao, g.light, g.shadows, g.aa, g.wait};
     double       total = 0;
-    for (int k = 0; k < 4; ++k)
-        if (v[k] >= 0) s.gpu[k] += v[k], s.gpuSeen[k] = true, total += v[k];
+    for (int k = 0; k < kGpuCols; ++k)
+        if (v[k] >= 0) s.gpu[k] += v[k], s.gpuSeen[k] = true, total += k < kGpuStages ? v[k] : 0;
     ++s.gpuN, s.gpuTotal += total;
     if (v[1] >= 0) s.allGpu.push_back(total);
 }

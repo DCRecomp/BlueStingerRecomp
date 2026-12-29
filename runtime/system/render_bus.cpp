@@ -26,6 +26,28 @@ using kamui::RenderPass;
 
 PvrListRenderer* g_renderer = nullptr;
 
+// 60 FPS, passo F1: o render em voo; os registradores da gravacao no framebuffer sao os do STARTRENDER dele
+struct InFlight {
+    uint32_t              w = 0, h = 0;
+    std::vector<uint32_t> color;
+    uint32_t              ctrl = 0, stride = 0, sof = 0, xclip = 0, yclip = 0;
+    Sh4Context*           c = nullptr;
+} g_flight;
+
+uint32_t flight_reg(void*, uint32_t p) {
+    switch (p) {
+    case 0x005F8048: return g_flight.ctrl;
+    case 0x005F804C: return g_flight.stride;
+    case 0x005F8060: return g_flight.sof;
+    case 0x005F8068: return g_flight.xclip;
+    default: return g_flight.yclip;  // 0x005F806C
+    }
+}
+
+[[noreturn]] void not_drawn(Sh4Context* c) {
+    sh4_fatal(c, "render sem o renderizador sobre a IR (o caminho do TA saiu do produto no N8.7)", c ? c->pc : 0, 0);
+}
+
 uint32_t reg(void*, uint32_t p) { return pvr_reg(p); }
 void     touch(void*, uint32_t off, uint32_t n) { vram_touch(off, n); }
 
@@ -45,7 +67,20 @@ uint32_t background() {
 
 } // namespace
 
-void     pvr_render_set_renderer(PvrListRenderer* renderer) { g_renderer = renderer; }
+RenderPending g_render_pending;
+
+void render_flush() {
+    if (!g_render_pending.active) return;
+    g_render_pending.active = false;  // antes: o que vem abaixo le e grava a memoria
+    const native::render::soft::FpEnv fpEnv;
+    if (!g_renderer || !g_renderer->render_finish(g_flight.w, g_flight.h, g_flight.color)) not_drawn(g_flight.c);
+    RenderPass::write_back(flight_reg, nullptr, g_flight.color, g_flight.w, g_flight.h, texture_memory_raw(), touch);
+}
+
+void pvr_render_set_renderer(PvrListRenderer* renderer) {
+    render_flush();  // com o renderizador que o comecou
+    g_renderer = renderer;
+}
 uint32_t pvr_background_color() { return background(); }
 
 native::render::FrameParams pvr_frame_params(uint32_t width, uint32_t height) {
@@ -55,6 +90,7 @@ native::render::FrameParams pvr_frame_params(uint32_t width, uint32_t height) {
 std::string pvr_render_pass_summary() { return {}; }  // a comparacao com o rasterizador de referencia so na validacao
 
 RenderStats render_pass_run(Sh4Context* c) {
+    render_flush();     // um render em voo por vez
     hud_render_tick();  // N9.5 fase 3B: a idade das marcas de HUD
     const native::render::soft::FpEnv fpEnv;  // ambiente fixo nesta thread (os workers instalam o seu)
     RenderStats                       st;
@@ -80,8 +116,13 @@ RenderStats render_pass_run(Sh4Context* c) {
     ms[0] += std::chrono::duration<double, std::milli>(Clock::now() - tp).count();
     // o produto desenha so pela IR (render_core, Software ou Native). Um render que a IR nao desenhou e erro
     // explicito (nunca um recuo silencioso)
-    const bool replaced = g_renderer && g_renderer->render_list(lf, st.width, st.height, color);
-    if (!replaced) sh4_fatal(c, "render sem o renderizador sobre a IR (o caminho do TA saiu do produto no N8.7)", c ? c->pc : 0, 0);
+    // 60 FPS, passo F1: a thread do jogo so espera a GPU quando a imagem faz falta (render_flush). Diagnostico:
+    // BS_RENDER_ESPERAR=1 espera em cada render, como antes
+    static const bool wait    = std::getenv("BS_RENDER_ESPERAR") != nullptr;
+    bool              pending = false;
+    if (!g_renderer || !(wait ? g_renderer->render_list(lf, st.width, st.height, color)
+                              : g_renderer->render_begin(lf, st.width, st.height, color, pending)))
+        not_drawn(c);
     // revisao Codex 20261028-115305: um poligono que o PVR desenharia mas a IR nao representa (bump, YUV twiddled,
     // paleta de 4 bits com mipmap, dois volumes) e erro explicito no produto, nunca um quadro publicado sem ele
     if (st.unsupported) {
@@ -89,6 +130,16 @@ RenderStats render_pass_run(Sh4Context* c) {
         std::snprintf(msg, sizeof msg, "render com %u vertices de estados que a IR nao representa (textura bump, YUV twiddled, "
                                        "paleta de 4 bits com mipmap ou dois volumes)", st.unsupported);
         sh4_fatal(c, msg, c ? c->pc : 0, st.unsupported);
+    }
+    if (pending) {
+        g_flight.w = st.width, g_flight.h = st.height, g_flight.c = c;
+        g_flight.color.swap(color);
+        g_flight.ctrl = pvr_reg(0x005F8048), g_flight.stride = pvr_reg(0x005F804C), g_flight.sof = pvr_reg(0x005F8060);
+        g_flight.xclip = pvr_reg(0x005F8068), g_flight.yclip = pvr_reg(0x005F806C);
+        RenderPending p;
+        p.active = true, p.all = !RenderPass::write_span(flight_reg, nullptr, st.width, st.height, p.off, p.n);
+        g_render_pending = p;
+        return st;
     }
     RenderPass::write_back(reg, nullptr, color, st.width, st.height, texture_memory(), touch);
     if (prof)

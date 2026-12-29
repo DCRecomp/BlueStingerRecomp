@@ -114,4 +114,18 @@ void RenderPass::write_back(Reg reg, void* ctx, const std::vector<uint32_t>& col
     }
 }
 
+bool RenderPass::write_span(Reg reg, void* ctx, uint32_t w, uint32_t h, uint32_t& off, uint32_t& n) {
+    static const uint32_t bpp[8] = {2, 2, 2, 2, 3, 4, 4, 4};
+    const uint32_t        bytes  = bpp[reg(ctx, R(0x048)) & 7], stride = (reg(ctx, R(0x04C)) & 0x1FF) * 8;
+    const uint32_t        xc = reg(ctx, R(0x068)), yc = reg(ctx, R(0x06C));
+    const uint32_t        x0 = xc & 0x7FF, y0 = yc & 0x3FF;
+    off = n = 0;
+    if (!w || !h) return true;
+    const uint32_t x1 = std::min(w - 1, (xc >> 16) & 0x7FF), y1 = std::min(h - 1, (yc >> 16) & 0x3FF);
+    if (x0 > x1 || y0 > y1) return true;
+    off = ((reg(ctx, R(0x060)) & 0x00FFFFFC) + y0 * stride + x0 * bytes) & (kMemSize - 1);
+    n   = (y1 - y0) * stride + (x1 - x0 + 1) * bytes;
+    return off + n <= kMemSize;
+}
+
 } // namespace bs::kamui
