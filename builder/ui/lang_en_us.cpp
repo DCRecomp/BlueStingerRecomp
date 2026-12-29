@@ -274,7 +274,7 @@ const Entry kEntries[] = {
     {"tc.title", L"Compiler"},
     {"tc.text", L"Visual Studio was not found. The installer can download a portable compiler, kept only in the Blue Stinger folder of your profile (nothing is installed on the system). Each file is checked by SHA-256:"},
     {"tc.item", L"{0} ({1}), {2}, from {3}"},
-    {"tc.confirm", L"Download the portable compiler (about 125 MB)"},
+    {"tc.confirm", L"Download the portable compiler (about {0} MB)"},
     {"dl.file.compiler", L"Downloading the portable compiler: {0} ({1} of {2})"},
     {"dl.note.compiler", L"Zig, CMake and Ninja come from their official sites (about 125 MB), checked by SHA-256, and are kept for future installations."},
     {"dl.bytes", L"{0} of {1}"},

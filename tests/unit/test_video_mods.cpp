@@ -1,4 +1,5 @@
 // N5: arquitetura de mods de video (arquivos e metadados sinteticos pequenos).
+#include "sfd_fixture.h"
 #include "test.h"
 
 #include "video/mf_movie.h"
@@ -68,6 +69,39 @@ BS_TEST(video_mods_replace_and_fallback) {
     fs::remove(d.mods / "E001.mp4");
     tv::MwPlayerCore c(o);
     BS_CHECK(play(c, "E001.SFD") == tv::kMwPlayEnd && !c.entry()->mod && fs::exists(d.data / "E001.mp4"));
+}
+
+// um filme de mod que nao abre (arquivo ruim, ou sem o decodificador neste sistema) nao tira o original do jogo
+BS_TEST(video_mods_broken_plays_original) {
+    Dir d;
+    movie(d.data / "E001.mp4", 320, 240, 30, 9);
+    std::ofstream(d.data / "manifest.toml") << "[[filme]]\nid = 3\noriginal = \"E001.SFD\"\narquivo = \"E001.mp4\"\n";
+    std::ofstream(d.mods / "E001.mp4") << "nao e um MP4";
+    tv::MwCoreOptions o;
+    o.catalog = {d.data, d.mods};
+    std::string log;
+    o.log = [&](const std::string& m) { log += m + "\n"; };
+    tv::MwPlayerCore c(o);
+    BS_CHECK(play(c, "E001.SFD") == tv::kMwPlayEnd && c.entry() && !c.entry()->mod);
+    BS_CHECK(log.find("toca o original") != std::string::npos);
+}
+
+// no Windows o SFD do disco so entra para o filme sem conversao; o MP4 do Builder continua o preferido
+BS_TEST(video_disc_movie_only_when_missing) {
+    Dir            d;
+    const fs::path disc = d.p / "disc";
+    fs::create_directories(disc);
+    const auto sfd = bs::test::make_sfd();
+    for (const char* n : {"E001.SFD", "E002.SFD"})
+        std::ofstream(disc / n, std::ios::binary).write(reinterpret_cast<const char*>(sfd.data()), std::streamsize(sfd.size()));
+    movie(d.data / "E001.mp4", 320, 240, 30, 9);
+    std::ofstream(d.data / "manifest.toml") << "[[filme]]\nid = 3\noriginal = \"E001.SFD\"\narquivo = \"E001.mp4\"\n"
+                                               "[[filme]]\nid = 4\noriginal = \"E002.SFD\"\n";
+    tv::MwCoreOptions o;
+    o.catalog = {d.data, d.mods, disc, true, true};
+    tv::MwPlayerCore c(o);
+    BS_CHECK(play(c, "E001.SFD") == tv::kMwPlayEnd && c.entry()->file.extension() == ".mp4");
+    BS_CHECK(play(c, "E002.SFD") == tv::kMwPlayEnd && c.entry()->file.extension() == ".SFD" && c.stats().framesShown > 0);
 }
 
 // legendas: idioma exato, idioma base como fallback, nunca outro idioma

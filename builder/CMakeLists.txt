@@ -3,12 +3,11 @@
 # N5: leitura dos filmes do disco (demux do SFD e ADX) para a conversao em MP4
 # N9-L (L5): o mesmo nucleo no Linux (bs-builder; as janelas sao so do Windows). O que muda por sistema fica nos
 # arquivos <nome>_win.cpp e <nome>_posix.cpp (BS_PLAT).
+# o demux, o ADX e o pl_mpeg vem do bs_native_video (o jogo toca os SFD)
 add_library(bs_video_convert STATIC video/sfd_source.cpp video/movie_manifest_disc.cpp)
 if(WIN32)
-  target_sources(bs_video_convert PRIVATE ${CMAKE_SOURCE_DIR}/native/video/sfd_media.cpp ${CMAKE_SOURCE_DIR}/native/video/pl_mpeg_impl.c
-                 video/sfd_convert.cpp video/movie_build.cpp)
+  target_sources(bs_video_convert PRIVATE video/sfd_convert.cpp video/movie_build.cpp)
 else()
-  # o demux, o ADX e o pl_mpeg ja estao no bs_native_video do Linux (o jogo toca os SFD)
   target_sources(bs_video_convert PRIVATE video/movie_build_posix.cpp)
 endif()
 target_include_directories(bs_video_convert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/third_party/pl_mpeg)

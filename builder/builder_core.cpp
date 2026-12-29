@@ -626,12 +626,14 @@ Result build(const Request& req, const Callbacks& cb) {
 #ifdef _WIN32
                 // v0.9.7-5: o compilador portatil (confirmado pelo usuario), baixado e montado no cache dele se preciso
                 if (req.portableCompiler && dir.empty()) {
-                    dir = portable ? work / L"compilador" / portatil::kVersao : portatil::pasta_padrao();
+                    dir = portable ? work / L"compilador" / portatil::conjunto().versao : portatil::pasta_padrao();
                     if (portable && (!plat::build_path_ok(dir) || dir.native().size() > kMaxCachePath))
                         throw std::runtime_error("compilador portatil: escolha uma pasta de saida mais curta");
                     if (dir.empty()) throw std::runtime_error(std::string("compilador portatil: ") + plat::cache_hint());
                     portatil::Pedido pp;
                     pp.pasta     = dir;
+                    pp.proton    = portatil::conjunto().proton;
+                    if (pp.proton) log("Wine/Proton " + plat::wine_version() + ": o compilador portatil daqui e o llvm-mingw (o Zig nao roda no Wine)");
                     pp.fetch     = plat::http_download;
                     pp.cancel    = cb.cancel;
                     pp.log       = log;
@@ -893,7 +895,7 @@ Result build(const Request& req, const Callbacks& cb) {
             log("dados ja preparados e conferidos: reaproveitados");
         }
         // N5: filmes do disco -> data\video (MP4 + manifesto). Reaproveita por SHA-256 da fonte, do
-        // conversor e do MP4; sem o codificador do Windows os filmes ficam ausentes e a compilacao segue.
+        // conversor e do MP4; se o Media Foundation falhar, o jogo toca os SFD do disco e a compilacao segue.
         if (req.movies) {
             video::MovieBuildOptions mo;
             mo.progress = [&](double f, const std::string& w) { progress(f, "filmes: " + w); };
@@ -1066,6 +1068,9 @@ Result build(const Request& req, const Callbacks& cb) {
         } guard{stage};
         fs::create_directories(stage / L"licencas");
         fs::copy_file(built, stage / plat::game_binary_installed());
+        // a copia herda a data da compilacao, que pode ser a de uma instalacao anterior (nada mudou): com a data desta execucao, o
+        // RecompLauncher (prepare.done: "written again on this run") distingue a instalacao concluida da que falhou
+        fs::last_write_time(stage / plat::game_binary_installed(), fs::file_time_type::clock::now(), ec);
         plat::make_executable(stage / plat::game_binary_installed());
         if (!tc.crtDir.empty())  // runtime do MSVC ao lado do jogo (Linux: nada, o C++ vai ligado no executavel)
             for (const auto& e : fs::directory_iterator(tc.crtDir))

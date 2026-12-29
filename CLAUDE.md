@@ -49,7 +49,7 @@ Developer PowerShell do VS (ou `vcvars64.bat`):
 ```
 cmake --preset msvc-debug
 cmake --build --preset msvc-debug
-ctest --preset msvc-debug                       # unitários (sem dados do jogo)
+ctest --preset msvc-debug -R <nome>             # só os testes ligados à mudança (sem -R, todos: só quando ela afeta quase tudo)
 $env:BS_DISC_IMAGE="ISO/Blue Stinger.cdi"; ctest --preset msvc-debug   # + teste com a imagem real
 cmake --preset msvc-validacao; cmake --build --preset msvc-validacao    # N8.2: build de validacao (Release)
 ```

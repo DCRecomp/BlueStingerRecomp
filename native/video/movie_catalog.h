@@ -34,6 +34,7 @@ struct CatalogOptions {
     std::filesystem::path modsDir;  // mods\video (opcional)
     std::filesystem::path discDir;  // pasta dos SFD do disco, para quem os toca direto (opcional; so o nome original conta)
     bool allowVideoMods = true;
+    bool discOnlyMissing = false;  // so os filmes sem `arquivo` no manifesto vem de discDir (Windows: o MP4 convertido vem primeiro)
 };
 
 class MovieCatalog {

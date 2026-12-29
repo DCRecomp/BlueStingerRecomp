@@ -1118,7 +1118,7 @@ void Instalador::pasta(const Ret& r) {
         ui_.rotulo(tr("tc.title"), est(tema::kCorpo, Peso::SemiNegrito), {r.x, y, r.w, 22}, tema::kTexto);
         y += 28;
         std::wstring lista = tr("tc.text");
-        for (const portatil::Peca& pc : portatil::kPecas) {
+        for (const portatil::Peca& pc : portatil::conjunto().pecas) {
             const std::wstring tam = pc.bytes >= 1000000 ? tr("size.mb", {std::to_wstring((pc.bytes + 999999) / 1000000)})
                                                          : std::to_wstring((pc.bytes + 999) / 1000) + L" KB";
             lista += L"\n• " + tr("tc.item", {widen(pc.nome), widen(pc.licenca), tam, widen(pc.url)});
@@ -1126,7 +1126,7 @@ void Instalador::pasta(const Ret& r) {
         const float lh = ui_.altura_texto(lista, est(tema::kPequeno), r.w);
         ui_.rotulo(lista, est(tema::kPequeno), {r.x, y, r.w, lh}, tema::kTextoSuave);
         y += lh + 8;
-        ui_.caixa(id("tc.confirm"), tr("tc.confirm"), {}, {r.x, y, r.w, 26}, s.compiladorPortatil);
+        ui_.caixa(id("tc.confirm"), tr("tc.confirm", {std::to_wstring((portatil::bytes_do_download() + 500000) / 1000000)}), {}, {r.x, y, r.w, 26}, s.compiladorPortatil);
         y += 34;
         pode = pode && s.compiladorPortatil;
     }

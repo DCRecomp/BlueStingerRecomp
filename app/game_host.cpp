@@ -1025,7 +1025,8 @@ void GameHost::threadMain() {
         if (opt_.video == VideoProvider::Native) {
             transitional::video::MwCoreOptions vo;
             vo.catalog      = {opt_.data / L"video", opt_.modVideo};
-            if (native::video::plays_disc_movies()) vo.catalog.discDir = opt_.data / L"disc" / L"BSDATA";
+            vo.catalog.discDir         = opt_.data / L"disc" / L"BSDATA";
+            vo.catalog.discOnlyMissing = !native::video::plays_disc_movies();  // Windows: so o que o Builder nao converteu
             vo.subtitleLang = opt_.subtitles;
             // cor do sprite confirmada pelo O1b (NEWGAME e E001 no Flycast, tools/dev/n5_cor.py): RGB do Sofdec
             // na faixa de TV, modulado pela cor base; offset aditivo (offset color do PVR)

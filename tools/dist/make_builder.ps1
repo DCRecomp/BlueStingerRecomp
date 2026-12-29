@@ -88,6 +88,7 @@ $kit = Join-Path $stage "kit"
 $kitEntries = @("CMakeLists.txt", "LICENSE", "app", "runtime", "tools/extractor", "tools/dist/LEIA-ME.txt", "config",
                 "tools/dcmap", "native", "legacy", "transitional", "tools/build", "third_party/dr_libs", "third_party/xiph",
                 "third_party/vulkan", "mods-padrao", "third_party/fonts",  # N9.2: Noto Sans (OFL 1.1) da interface
+                "third_party/pl_mpeg",  # os SFD do disco quando os filmes nao sao convertidos (Wine/Proton)
                 "third_party/stb")  # N9.8 fase 8.2: stb_image (dominio publico), o PNG das texturas HD de mods
 # release (-Versao): so os arquivos do commit (rastreados); um arquivo solto na arvore de trabalho nunca entra
 if ($Versao) { $kitList = @(git -C $repo -c core.quotepath=off ls-files --cached -- @kitEntries) }

@@ -54,7 +54,7 @@ execução) · **P** = processo externo · **F** = ferramenta de build · **T** 
 | ↳ outros trechos do SDL3 | do SDL 3.2.30 | cabeçalhos Khronos (Apache-2.0/MIT), Valve (controle Steam), Red Hat (EDID), xcb, Igalia, DirectX (MIT) | permissivas | SDL | E (só os do alvo) | sim | avisos | — | **análise**: levantar quais entram em cada alvo e reunir os avisos | — |
 | FreeType | 2.13.3 | texto do menu e das legendas (Linux); interface da Remastered nos dois sistemas (N9.2) | FTL (escolhida) ou GPL-2.0 | github.com/freetype, tag `VER-2-13-3` | E | sim (fontes nos kits Linux e, desde o N9.2, Windows) | texto da FTL e **crédito na documentação** | — | **ajustes** (falta o crédito nos LEIA-ME) | — |
 | toml++ | 3.4.0 | configuração | MIT | github.com/marzer/tomlplusplus | E | sim (fontes) | aviso e texto | — | compatível | — |
-| pl_mpeg | do repositório (`third_party/pl_mpeg`) | MPEG-1 e MP2: conversão no Builder Windows; filmes no jogo Linux | MIT | github.com/phoboslab/pl_mpeg | E | sim | aviso e texto | MPEG-1 vídeo e MP2: patentes vencidas (README do pl_mpeg) | compatível | — |
+| pl_mpeg | do repositório (`third_party/pl_mpeg`) | MPEG-1 e MP2: conversão no Builder Windows; filmes no jogo Linux e, sem a conversão (Proton, Windows N), no jogo Windows | MIT | github.com/phoboslab/pl_mpeg | E | sim | aviso e texto | MPEG-1 vídeo e MP2: patentes vencidas (README do pl_mpeg) | compatível | — |
 | Decodificador ADX (Sofdec) | próprio | áudio dos filmes | MIT (projeto) | este repositório | E | sim | — | formato da CRI; nenhuma patente conhecida em vigor; implementação própria | compatível; **análise** de baixa prioridade | — |
 | dr_flac | 0.13.4 | FLAC de mods de áudio | MIT-0 ou domínio público | github.com/mackron/dr_libs | E | sim | nenhuma (MIT-0) | FLAC livre de royalties | compatível | — |
 | stb_image | 2.30 (`third_party/stb`, commit `f58f558`) | PNG das texturas HD de mods (N9.8 fase 8.2); só o PNG, da memória | domínio público (escolhida) ou MIT | github.com/nothings/stb | E | sim (fontes no kit) | nenhuma (domínio público); o texto vai em `licencas/` | PNG livre | compatível | — |
@@ -118,6 +118,21 @@ cabeçalhos do kernel Linux (GPL-2.0 com a syscall-note), da glibc (LGPL) e do m
 **Equivalência:** o jogo compilado com o Zig no Windows chama o mesmo UCRT do Windows que o do MSVC. A única diferença
 encontrada foi o texto dos diagnósticos: o `printf` do mingw-w64 chama o UCRT sem a opção de arredondamento padrão do MSVC
 (`app/stdio_ucrt_mingw.cpp` a acrescenta). Provas no `STATUS.md` (A3).
+
+**Proton e Wine (2026-12-29):** ali o Zig não funciona e o Builder baixa o llvm-mingw 20240619 no lugar dele, com o mesmo CMake
+e Ninja, para outra pasta do cache (`compilador\llvm-mingw-20240619`). Também não é redistribuído pelo projeto. Origem:
+github.com/mstorsjo/llvm-mingw, `81070359…265e7` (medido; a release não publica soma e a API do GitHub não informa o digest).
+Licenças: LLVM, Clang, LLD e libc++ em Apache-2.0 WITH LLVM-exception; mingw-w64 em ZPL-2.1 e outras; winpthreads em MIT e BSD.
+Os textos do que entra no jogo vão para o `licencas/` da instalação (`mingw-w64-COPYING*.txt`, `libcxx-LICENSE.txt`). Não são
+extraídos os outros alvos (ARM, ARM64, x86 de 32 bits), o depurador com o Python, o clangd, o clang-tidy e o clang-format.
+
+*Proton and Wine (2026-12-29): Zig does not work there, so the Builder downloads llvm-mingw 20240619 instead, with the same CMake
+and Ninja, into another cache folder (`compilador\llvm-mingw-20240619`). The project does not redistribute it either. Source:
+github.com/mstorsjo/llvm-mingw, `81070359…265e7` (measured; the release publishes no checksum and the GitHub API gives no digest).
+Licences: LLVM, Clang, LLD and libc++ under Apache-2.0 WITH LLVM-exception; mingw-w64 under ZPL-2.1 and others; winpthreads under
+MIT and BSD. The texts of what goes into the game are placed in the installation's `licencas/` (`mingw-w64-COPYING*.txt`,
+`libcxx-LICENSE.txt`). The other targets (ARM, ARM64, 32-bit x86), the debugger with Python, clangd, clang-tidy and clang-format
+are not extracted.*
 
 ### 3.4 Linux: componentes do sistema (abertos em execução, não distribuídos)
 
@@ -257,7 +272,7 @@ com a auditoria resolvida antes. Nenhum componente funcional foi trocado; só te
 | SDL3: HIDAPI, yuv2rgb, fdlibm e outros | `SDL3-avisos-terceiros.txt` (49 blocos, 140 arquivos), gerado por `tools/dist/sdl3_avisos.py`, conferido contra as fontes do kit a cada montagem do Windows; no Linux a montagem confere só a versão declarada do pré-compilado (3.2.30), e a conferência contra as fontes de onde ele foi compilado (`deps/sdl3`, commit `f5e5f658`, `release-3.2.30`) foi feita à mão em 2026-11-04 (pendência: registrar o commit no pré-compilado e conferi-lo na montagem); `HIDAPI-LICENSE*.txt` (opção BSD) e `yuv2rgb-BSD-3.txt`. | resolvido |
 | FreeType | Crédito da FTL no `LEIA-ME` do Builder Linux, no do jogo e no `AVISOS.txt`. | resolvido |
 | Codecs de mods (S4) | Aviso em `docs/MODS-VIDEO.md` e no `AVISOS.txt`: HEVC pode exigir extensão paga no Windows; H.264 depende do `ffmpeg` em Fedora e Bazzite; MPEG-1, OGG, FLAC e WAV sem taxa. | resolvido (documentação) |
-| S3 (pl_mpeg no Windows) | Opcional; a política não o exige. | não iniciado |
+| S3 (pl_mpeg no Windows) | Opcional; a política não o exige. Desde 2026-12-29 o jogo Windows toca os SFD só quando o Builder não consegue converter. | parcial |
 | Marcas | Uso nominativo e aviso de não afiliação no `AVISOS.txt`. | ressalva documentada |
 | Jogo gerado na máquina do usuário | Não é distribuído pelo projeto; recebe as licenças principais na pasta `licencas/`. Os textos completos ficam no pacote do Builder. | compatível |
 

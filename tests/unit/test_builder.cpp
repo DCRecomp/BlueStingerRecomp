@@ -422,7 +422,8 @@ BS_TEST(builder_rejects_bad_inputs_without_side_effects) {
                              L"third_party/SDL3/CMakeLists.txt", L"app/bluestinger.rc.in",
                              // N9.2: o texto da interface da Remastered (FreeType + Noto Sans tambem no Windows)
                              L"third_party/fonts/noto-sans/NotoSans-Regular.ttf", L"third_party/fonts/noto-sans/NotoSans-SemiBold.ttf",
-                             L"third_party/fonts/noto-sans/OFL.txt"})
+                             L"third_party/fonts/noto-sans/OFL.txt",
+                             L"third_party/pl_mpeg/pl_mpeg.h", L"third_party/pl_mpeg/LICENSE"})  // os SFD do disco
         writeFile(kit / f, "");
     // sem o icone do executavel o kit esta incompleto (o .rc o inclui)
     BS_CHECK(check_kit(kit, kit / L"third_party" / L"SDL3").find("bluestinger.ico") != std::string::npos);

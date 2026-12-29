@@ -231,6 +231,8 @@ const char* cli_usage_extra() {
     return "  [--compilador <pasta>] (padrao: toolchain/ ao lado do bs-builder) | --compilador-sistema\n";
 }
 
+std::string wine_version() { return {}; }
+
 bool env_present(const wchar_t* name) { return std::getenv(narrow(name).c_str()) != nullptr; }
 
 // Linux: pelo curl do sistema (ou o wget), sem shell e sem dependencia nova de compilacao. So HTTPS, tambem nos

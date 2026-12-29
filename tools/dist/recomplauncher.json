@@ -44,7 +44,8 @@
     ],
     "label": "Building the native game from your disc",
     "done": [
-      "{install}/jogo/BlueStinger/BlueStinger.exe"
+      "{install}/jogo/BlueStinger/BlueStinger.exe",
+      "{install}/jogo/BlueStinger/VERSAO.txt"
     ],
     "options": [
       {

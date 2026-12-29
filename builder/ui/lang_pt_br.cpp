@@ -274,7 +274,7 @@ const Entry kEntries[] = {
     {"tc.title", L"Compilador"},
     {"tc.text", L"O Visual Studio não foi encontrado. O instalador pode baixar um compilador portátil, guardado só na pasta do Blue Stinger no seu perfil (nada é instalado no sistema). Cada arquivo é conferido pelo SHA-256:"},
     {"tc.item", L"{0} ({1}), {2}, de {3}"},
-    {"tc.confirm", L"Baixar o compilador portátil (cerca de 125 MB)"},
+    {"tc.confirm", L"Baixar o compilador portátil (cerca de {0} MB)"},
     {"dl.file.compiler", L"Baixando o compilador portátil: {0} ({1} de {2})"},
     {"dl.note.compiler", L"O Zig, o CMake e o Ninja vêm dos sites oficiais (cerca de 125 MB), conferidos pelo SHA-256, e ficam guardados para as próximas instalações."},
     {"dl.bytes", L"{0} de {1}"},

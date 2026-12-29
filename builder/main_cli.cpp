@@ -93,7 +93,8 @@ int main(int argc, char** argv) {
                          "                [--directors-cut en|fr --disco-ocidental <imagem> --confirmar-download]\n"
                          "                (disco japones v1.006 em --disc; baixa o patcher de terceiros, GPL-3.0)\n"
 #ifdef _WIN32
-                         "                [--compilador-portatil]  (sem o Visual Studio: baixa o Zig, o CMake e o Ninja oficiais)\n"
+                         "                [--compilador-portatil]  (sem o Visual Studio: baixa o Zig, o CMake e o Ninja oficiais;\n"
+                         "                                         no Wine/Proton, o llvm-mingw no lugar do Zig e sem precisar pedir)\n"
 #endif
                          "                [--projeto <pasta>]      exporta o projeto C++ editavel\n"
                          "  bs-builder --de-projeto <pasta> --out <pasta> [--disc <cdi>]   compila o projeto (mods)\n"
@@ -108,6 +109,10 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "uso: bs-builder --disc <imagem.cdi> --out <pasta> (veja --help)\n");
         return 2;
     }
+#ifdef _WIN32
+    // no Wine/Proton nao ha Visual Studio, e o RecompLauncher so passa --compilador-portatil no Windows (a opcao tem "os")
+    if (!req.portableCompiler && req.vcvars.empty() && req.vswhere.empty() && !plat::wine_version().empty()) req.portableCompiler = true;
+#endif
     plat::cli_on_interrupt(&g_cancel);
 
     Callbacks cb;
