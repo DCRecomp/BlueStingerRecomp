@@ -64,7 +64,8 @@ struct VulkanStats {
     // (VK_KHR_shader_float_controls) e profundidade crua (VK_EXT_depth_range_unrestricted)
     bool        float_controls = false, denorm_preserve = false, raw_depth = false;
     std::string last_error;  // motivo da ultima falha de um quadro (vazio = nenhuma)
-    double      gpu_ms_total = 0, gpu_ms_max = 0;  // submissao ate o fim de cada quadro (inclui a leitura de volta)
+    double      gpu_ms_total = 0, gpu_ms_max = 0;  // tempo de GPU de cada quadro (timestamps; sem eles, do envio ate o fim visto)
+    double      wait_ms_total = 0;                 // a thread do jogo parada esperando a GPU terminar o quadro
     uint64_t    max_layers = 0;                    // maior lista de fragmentos translucidos num pixel
     uint64_t    readback_bytes = 0;                // bytes lidos de volta pela CPU (todos os quadros)
     uint64_t    slots_written = 0, slots_skipped = 0;  // imagens maiores guardadas / sem slot livre
@@ -156,6 +157,13 @@ public:
     // A imagem do ultimo submit/present_image na resolucao do jogo: ARGB8888, width x height, de cima para baixo.
     virtual Result<void>       read_frame(std::vector<uint32_t>& argb, uint32_t& width, uint32_t& height) = 0;
     virtual const VulkanStats& stats() const = 0;
+    // 60 FPS, passo F1 (docs/N9-PLANO.md secao 19): o submit em duas metades. submit_begin grava e envia o quadro e volta
+    // sem esperar a GPU; submit_finish espera, confere e completa o quadro (refaz se as listas por pixel nao couberam).
+    // submit = as duas seguidas. `cl` tem de continuar viva e igual ate o submit_finish. As chamadas que usam a GPU na
+    // thread do jogo (outro submit, read_slot, texturas) completam antes o quadro em voo; um submit_finish sem quadro em
+    // voo devolve o resultado do ultimo.
+    virtual Result<void> submit_begin(const CommandList& cl) = 0;
+    virtual Result<void> submit_finish() = 0;
     // N7c: resolucao interna (1 = a do jogo: modo fiel, bit a bit igual ao software). Com escala, cada submit guarda a
     // imagem maior num slot (last_slot) e read_frame devolve a reducao dela.
     virtual void     set_scale(float scale) = 0;

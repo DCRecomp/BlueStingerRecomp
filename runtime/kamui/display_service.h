@@ -41,4 +41,7 @@ struct DisplayRegs {
 // redimensionado.
 void scanout(const DisplayRegs& r, const uint8_t* mem, std::vector<uint32_t>& argb, uint32_t& width, uint32_t& height);
 
+// a faixa de `mem` que scanout le (n = 0: nenhuma); false = a faixa da a volta no fim dos 8 MB
+bool scanout_span(const DisplayRegs& r, uint32_t& off, uint32_t& n);
+
 } // namespace bs::kamui

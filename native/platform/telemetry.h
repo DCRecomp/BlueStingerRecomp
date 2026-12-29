@@ -62,9 +62,11 @@ void game_tick();
 void window_tick();
 
 // Um render do Vulkan, em ms de GPU por etapa (timestamps; < 0 = indisponivel): envios de textura, raster (passes A e B e
-// os volumes), resolve dos translucidos, saida (copia para o slot, reducao e leitura de volta).
+// os volumes), resolve dos translucidos, saida (copia para o slot, reducao e leitura de volta). ao, light, shadows e aa sao
+// partes do raster (nao somam de novo no total). wait nao e GPU: a thread do jogo parada esperando este render terminar.
 struct GpuFrame {
     double uploads = -1, raster = -1, resolve = -1, output = -1;
+    double ao = -1, light = -1, shadows = -1, aa = -1, wait = -1;
 };
 void gpu_frame(const GpuFrame& g);
 // O orcamento do driver (VK_EXT_memory_budget) da memoria local: uso e orcamento em bytes (-1 = indisponivel).

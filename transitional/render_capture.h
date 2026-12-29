@@ -119,6 +119,7 @@ struct Stats {
     uint64_t    vk_fragment_retries = 0, vk_negative_depth = 0;  // listas por pixel refeitas; quadros com 1/w negativo
     uint64_t    vk_recoveries = 0;                                 // dispositivo recriado depois de uma perda
     double      vk_gpu_ms_total = 0, vk_gpu_ms_max = 0;           // tempo de GPU por quadro (total e o pior)
+    double      vk_wait_ms_total = 0;                            // a thread do jogo parada esperando a GPU
     uint64_t    vk_max_layers = 0;                                 // maior numero de camadas translucidas num pixel
     uint64_t    vk_ao_frames  = 0;                                 // N9.6 fase 1: renders com a oclusao ambiente
     uint64_t    vk_ao_half_frames = 0;                             // deles, em meia resolucao

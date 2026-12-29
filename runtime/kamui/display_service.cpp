@@ -2,6 +2,8 @@
 
 #include "kamui/texture_heap.h"
 
+#include <algorithm>
+
 namespace bs::kamui {
 namespace {
 
@@ -25,6 +27,18 @@ uint32_t pixel(const uint8_t* mem, uint32_t addr, uint32_t fmt) {
 }
 
 } // namespace
+
+bool scanout_span(const DisplayRegs& r, uint32_t& off, uint32_t& n) {
+    off = n = 0;
+    if (!(r.fb_r_ctrl & 1) || ((r.vo_control >> 3) & 1)) return true;
+    const uint32_t words = (r.fb_r_size & 0x3FF) + 1, lines = ((r.fb_r_size >> 10) & 0x3FF) + 1;
+    const uint32_t mod   = (r.fb_r_size >> 20) & 0x3FF;
+    const uint32_t size  = (lines - 1) * (words + mod - (mod ? 1 : 0)) * 4 + words * 4;
+    const uint32_t sof1 = r.fb_r_sof1 & 0x00FFFFFC, sof2 = ((r.spg_control >> 4) & 1) ? r.fb_r_sof2 & 0x00FFFFFC : sof1;
+    off = std::min(sof1, sof2);
+    n   = std::max(sof1, sof2) + size - off;
+    return off + n <= TextureHeap::kSize;
+}
 
 void scanout(const DisplayRegs& r, const uint8_t* mem, std::vector<uint32_t>& argb, uint32_t& width, uint32_t& height) {
     const uint32_t fmt = (r.fb_r_ctrl >> 2) & 3, bpp = fmt == 2 ? 3 : (fmt == 3 ? 4 : 2);

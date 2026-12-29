@@ -777,6 +777,11 @@ Ordem / Order:
 | F3 | o quadro intermediário na apresentação, com os recuos da tabela acima / the in-between frame in presentation, with the fallbacks above | capturas de cortes, interface, partículas e transparências / captures of cuts, HUD, particles and translucency |
 | F4 | opção nos menus e bateria nas duas edições / menu option and battery in both editions | mediana, 95% e 99% do tempo por quadro; imagens distintas por segundo; duração igual com 30 e 60; estado final idêntico com a opção ligada e desligada; atraso extra do controle; placa e resolução / median, 95% and 99% frame time; distinct images per second; same duration at 30 and 60; identical final state with the option on and off; added input delay; GPU and resolution |
 
+**F1 feito em 2026-12-29:** o jogo envia o desenho e segue; antes de usar o resultado, espera só o que falta. As provas e o que
+não foi medido estão no `STATUS.md`. `BS_TELEMETRIA` mostra a espera e o custo de cada efeito.
+
+*F1 done on 2026-12-29: the game sends the draw and carries on; before using the result, it waits only for what is left. The proofs and what was not measured are in `STATUS.md`. `BS_TELEMETRIA` shows the wait and the cost of each effect.*
+
 **Riscos:** o desenho chega à IR já projetado e sem identidade dos objetos; o quadro intermediário exige esperar o desenho
 seguinte (cerca de 33 ms de atraso, estimado); o custo de GPU pode dobrar. A configuração mínima sai das medições: nada é
 prometido para um PC não medido.

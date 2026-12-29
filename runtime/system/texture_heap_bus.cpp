@@ -28,10 +28,23 @@ int64_t locate(uint32_t a) {
 
 } // namespace
 
-uint8_t* texture_memory() { return g_heap.data(); }
-void     vram_reset() { g_heap.reset(); }
+uint8_t* texture_memory_raw() { return g_heap.data(); }
+uint8_t* texture_memory() {
+    render_flush();
+    return g_heap.data();
+}
+void vram_reset() {
+    render_flush();
+    g_heap.reset();
+}
 void     vram_touch(uint32_t off, uint32_t n) { g_heap.touch(off, n); }
-uint64_t vram_generation64(uint32_t off64, uint32_t n) { return g_heap.generation64(off64, n); }
+uint64_t vram_generation64(uint32_t off64, uint32_t n) {
+    // as palavras do intervalo ficam nos dois bancos; um intervalo que da a volta completa o render de qualquer jeito
+    const uint32_t lo = (off64 & (kVramSize - 1) & ~7u) >> 1, half = n / 2 + 8;
+    if (lo + half > kVramSize / 2) render_flush();
+    else render_settle(lo, half), render_settle(lo + kVramSize / 2, half);
+    return g_heap.generation64(off64, n);
+}
 std::string vram_heap_summary() { return {}; }  // a comparacao com o modelo do legado so existe na validacao
 void        vram_heap_check() {}
 
@@ -39,6 +52,7 @@ bool vram_read(Sh4Context* c, uint32_t a, unsigned size, uint32_t& v) {
     const int64_t o = locate(a);
     if (o < 0) return false;
     if ((uint64_t(o) & 3) + size > 4) sh4_fatal(c, "acesso a VRAM atravessa palavra de 32 bits", c->pc, a);
+    render_settle(uint32_t(o), size);
     v = 0;
     std::memcpy(&v, g_heap.data() + size_t(o), size);
     return true;
@@ -54,6 +68,7 @@ bool vram_write(Sh4Context* c, uint32_t a, unsigned size, uint32_t v) {
     if (watch && (uint32_t(o) & ~3u) == wofs)
         std::fprintf(stderr, "[vram] escrita %08X <- %08X (%u bytes) pc=%08X pr=%08X ciclo %llu\n", a, v, size, c->pc,
                      c->pr, (unsigned long long)c->cycles);
+    render_settle(uint32_t(o), size);
     g_heap.write(uint32_t(o), &v, size);
     return true;
 }

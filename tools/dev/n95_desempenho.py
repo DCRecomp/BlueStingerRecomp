@@ -108,12 +108,14 @@ def resumir(linhas, de, ate, inicio):
     for k in ("ft_p95_ms", "ft_p99_ms", "ft_max_ms"):
         out[k + "_pico"] = pico(k)
         out[k + "_medio"] = media(k)
-    for k in ("gpu_envios_ms", "gpu_raster_ms", "gpu_resolve_ms", "gpu_saida_ms", "gpu_total_ms"):
+    for k in ("gpu_envios_ms", "gpu_raster_ms", "gpu_resolve_ms", "gpu_saida_ms", "gpu_total_ms",
+              "gpu_ao_ms", "gpu_luz_ms", "gpu_sombras_ms", "gpu_aa_ms", "jogo_espera_ms"):
         out[k] = media(k, "renders_gpu")
     out["gpu_total_ms_pico"] = pico("gpu_total_ms")
     mems = [k for k in (sel[0].keys() if sel else []) if k.startswith("mem_") or k.startswith("vram_")]
     for k in mems:
         out[k + "_pico"] = pico(k)
+    out["renders_por_s"] = media("renders_gpu")
     out["vblanks_por_s"] = media("vblanks")
     return out
 
@@ -180,6 +182,7 @@ def rodar(a, cfg, rota, de):
                 "BS_TELEMETRIA_DE": str(de), "BS_TELEMETRIA_ATE": str(vblanks)})
     if a.gpu:
         env["BS_VULKAN_GPU"] = a.gpu
+    env.update(x.split("=", 1) for x in a.env)
     cmd = [exe, "--data", a.data, "--saves-pasta", saves]
     if a.janela:
         cmd += ["--apresentacao", "vulkan"]
@@ -229,6 +232,8 @@ def main():
     ap.add_argument("--trechos", default="corredor,cais,exterior")
     ap.add_argument("--configs", default=",".join(CONFIGS))
     ap.add_argument("--gpu", help="BS_VULKAN_GPU (parte do nome do dispositivo)")
+    ap.add_argument("--env", action="append", default=[], metavar="NOME=VALOR",
+                    help="uma variavel a mais para o jogo (ex.: BS_RENDER_ESPERAR=1, o render que espera a GPU)")
     a = ap.parse_args()
     a.exe, a.data, a.saida = os.path.abspath(a.exe), os.path.abspath(a.data), os.path.abspath(a.saida)
     os.makedirs(a.saida, exist_ok=True)

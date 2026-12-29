@@ -562,7 +562,7 @@ BS_TEST(render_capture_wide_frame_on_vulkan) {
         const uint32_t plane[3 + 3 * 4] = {0, 0, 0, 0, 0, 1, 0xFF102030, 640, 0, 1, 0xFF102030, 0, 480, 1, 0xFF102030};
         std::memcpy(texture_memory(), plane, sizeof plane);
     };
-    auto quad = [](CaptureScene& s) {  // opaco, vermelho, sem textura, de x -100 a 740 e y 100 a 300
+    auto quad = [](CaptureScene& s, bool espera = true) {  // opaco, vermelho, sem textura, de x -100 a 740 e y 100 a 300
         s.ta({0x80000000u, kIspAlways, kTspOpaque, 0});
         s.vtx(-100, 100, 1, 0, 0, 0xFFFF0000u);
         s.vtx(740, 100, 1, 0, 0, 0xFFFF0000u);
@@ -570,6 +570,7 @@ BS_TEST(render_capture_wide_frame_on_vulkan) {
         s.vtx(740, 300, 1, 0, 0, 0xFFFF0000u, true);
         s.endList();
         s.render();
+        if (espera) render_flush();  // 60 FPS, passo F1: a falha injetada e as estatisticas valem quando o render completa
     };
     auto exibido = []() {  // o framebuffer 565 lido como o video o mostraria (ARGB)
         std::vector<uint32_t> v(640u * 480);
@@ -609,6 +610,16 @@ BS_TEST(render_capture_wide_frame_on_vulkan) {
         s.reg(0x144, 0x80000000);
         quad(s);
         BS_CHECK(rc::hires_for(exibido(), 640, 480).seq == 0);
+    }
+    {  // 60 FPS, passo F1: ninguem completa o render; a leitura da memoria de video tem de esperar por ele
+        CaptureScene s(rc::Mode::Native);
+        tela640(s);
+        rc::set_wide(854);
+        quad(s, false);
+        const std::vector<uint32_t> fbv = exibido();
+        BS_CHECK((fbv[200u * 640 + 320] & 0xFFFFFF) == 0xFF0000 && (fbv[50u * 640 + 320] & 0xF8FCF8) == 0x102030);
+        BS_CHECK(rc::stats().vk_frames == 1 && rc::hires_for(fbv, 640, 480).seq != 0);
+        rc::set_wide(0);
     }
     {  // perda transitoria: o dispositivo e recriado, o mesmo render sai pelo Vulkan e o quadro continua largo
         CaptureScene s(rc::Mode::Native);
