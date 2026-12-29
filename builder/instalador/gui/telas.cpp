@@ -1200,7 +1200,7 @@ void Instalador::progresso(const Ret& r) {
         }
         ui_.rotulo(linha, est(tema::kCorpo, Peso::Normal, false), {r.x, y, r.w, 22}, tema::kTextoSuave);
         y += 28;
-        const std::wstring nota = tr(d.compilador ? "dl.note.compiler" : "dl.note");
+        const std::wstring nota = tr(!d.compilador ? "dl.note" : portatil::conjunto().proton ? "dl.note.compiler.proton" : "dl.note.compiler");
         const float        nh   = ui_.altura_texto(nota, est(tema::kPequeno), r.w);
         ui_.rotulo(nota, est(tema::kPequeno), {r.x, y, r.w, nh}, tema::kAmbar);
         y += nh + 14;
