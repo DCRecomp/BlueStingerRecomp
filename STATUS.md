@@ -7307,6 +7307,21 @@ O menu interno, as telas da Remastered, os avisos na tela e as janelas do relat�
 | 2026-12-28 | Jogo na janela, nos cinco idiomas / *Game window, five languages* | Menus, gravação de problema e F5 na Original; menu inicial, pausa e gravação na Remastered: 20 roteiros / *Menus, problem recording and F5 in the Original; main menu, pause and recording in the Remastered: 20 runs* |
 | 2026-12-28 | **Não verificado / *Not verified*** | O Linux (nem compilado nesta etapa); revisão de falantes nativos. Ainda só em português e inglês: o instalador e os detalhes técnicos dos erros / *Linux (not even built in this step); native speaker review. Still Portuguese and English only: the installer and the technical details of errors* |
 
+### O jogo não espera mais a placa de vídeo (2026-12-29)
+
+É o passo F1 da seção 19 do `docs/N9-PLANO.md`. Antes, a thread do jogo enviava o desenho e ficava parada até a placa terminar: os dois tempos se somavam. Agora o jogo segue, e o resultado é conferido antes de qualquer uso. Há no máximo um desenho em voo. `BS_RENDER_ESPERAR=1` volta ao modo anterior.
+
+*This is step F1 of section 19 in `docs/N9-PLANO.md`. Before, the game thread sent the draw and stood still until the graphics card finished: the two times added up. Now the game carries on, and the result is checked before any use. At most one draw is in flight. `BS_RENDER_ESPERAR=1` restores the previous mode.*
+
+| Data / Date | Item | Como foi verificado / How it was verified |
+|---|---|---|
+| 2026-12-29 | Espera do jogo por desenho: 8,11 ms antes, 0,03 ms depois / *Game wait per draw: 8.11 ms before, 0.03 ms after* | RTX 5080, janela, 16:9 a 2160 linhas, oclusão alta, corredor (RCG02), o mesmo executável com e sem `BS_RENDER_ESPERAR=1`; tempo da placa 7,4 e 7,7 ms / *RTX 5080, window, 16:9 at 2160 lines, high occlusion, corridor (RCG02), the same executable with and without `BS_RENDER_ESPERAR=1`; graphics card time 7.4 and 7.7 ms* |
+| 2026-12-29 | Trabalho por campo: 9,56 ms no anterior, 7,80 e 8,51 ms no novo / *Work per field: 9.56 ms in the previous version, 7.80 and 8.51 ms in the new one* | A mesma placa e os mesmos efeitos, sem janela, 4700 VBlanks, um por vez. Outra rodada do anterior deu 11,41 ms, mas havia outro jogo aberto / *Same card and effects, no window, 4700 VBlanks, one at a time. Another run of the previous version gave 11.41 ms, but another game was open* |
+| 2026-12-29 | Imagem, estado e som idênticos na Original e na Remastered 4:3 / *Identical image, state and sound in the Original and the 4:3 Remastered* | 4700 VBlanks na RTX 5080 e na Radeon integrada, contra o executável anterior: capturas, código de cada quadro, passos, estado e som / *4700 VBlanks on the RTX 5080 and the integrated Radeon, against the previous executable: captures, code of each frame, steps, state and sound* |
+| 2026-12-29 | Remastered 16:9 a 1080: igual, menos uma captura ampliada / *16:9 Remastered at 1080: identical except for one enlarged capture* | Diferença proposital: a imagem ampliada vinha às vezes de um desenho vizinho, por causa do arredondamento de 16 bits. Agora vem do desenho mostrado / *Difference on purpose: the enlarged image sometimes came from a neighbouring draw, because of 16-bit rounding. It now comes from the draw on screen* |
+| 2026-12-29 | Gravação da Original reproduzida nos dois sentidos / *Original recording replayed both ways* | 392 passos, gravados e reproduzidos no anterior e no novo: estado, vida e posição iguais / *392 steps, recorded and replayed in the previous and new versions: same state, health and position* |
+| 2026-12-29 | **Não verificado / *Not verified*** | Os tempos na placa integrada e no ROG Ally; o custo de cada efeito nelas (por isso os padrões não mudaram); a perda real da placa AMD (só a falha simulada nos testes); a gravação da Remastered / *Times on the integrated card and on the ROG Ally; the cost of each effect on them (so the defaults did not change); a real loss of the AMD card (only the simulated failure in the tests); the Remastered recording* |
+
 ### Verificação da issue #1 com o pacote publicado (2026-11-21)
 
 - No ZIP da v0.9.7-5, a navegação com `--teclas` inseriu o caminho no campo do disco e chegou à tela de componentes com `cdi = ok` em seis casos: GDI americano e japonês, CUE/BIN americano, CDI americano e CHD americano e japonês.
