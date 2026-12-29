@@ -6,6 +6,7 @@
 #include "builder_core.h"
 #include "builder_platform.h"
 #include "child_process.h"
+#include "project_export.h"
 #include "toolchain.h"
 #include "platform/install_config.h"
 
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -406,6 +408,30 @@ BS_TEST(builder_find_toolchain_fake_vcvars_special_path) {
     }
     BS_CHECK(err.find("nao configurou o compilador") != std::string::npos);
     fs::remove_all(root, ec);
+}
+
+// O kit do pacote (make_builder.ps1) e a copia dele (cache e projeto exportado) tem de levar as mesmas partes: uma parte so
+// no pacote some quando o Builder esta num caminho longo ou fora da pagina ANSI (stb em 2026-11-24, pl_mpeg em 2026-12-29).
+BS_TEST(builder_kit_entries_match_the_package) {
+    std::ifstream     f(fs::path(BS_TEST_DATA_DIR) / L"../../tools/dist/make_builder.ps1", std::ios::binary);
+    const std::string ps((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const size_t      ini = ps.find("$kitEntries = @("), fim = ps.find("# release (-Versao)", ini);
+    BS_CHECK(ini != std::string::npos && fim != std::string::npos);
+    if (ini == std::string::npos || fim == std::string::npos) return;
+    int               n = 0;
+    const std::string lista = ps.substr(ini, fim - ini);
+    for (size_t a = lista.find('"'); a != std::string::npos; a = lista.find('"', a)) {
+        const size_t b = lista.find('"', a + 1);
+        if (b == std::string::npos) break;
+        const std::string parte = lista.substr(a + 1, b - a - 1);
+        bool              tem = false;
+        for (const wchar_t* e : kKitEntries) tem = tem || fs::path(e) == fs::path(parte);
+        if (!tem) std::printf("falta em kKitEntries: %s\n", parte.c_str());
+        BS_CHECK(tem);
+        ++n;
+        a = b + 1;
+    }
+    BS_CHECK(n >= 18);
 }
 
 BS_TEST(builder_rejects_bad_inputs_without_side_effects) {
