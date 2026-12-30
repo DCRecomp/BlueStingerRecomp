@@ -133,8 +133,8 @@ GraphicsSettings remastered_best(const GraphicsSettings& base);
 inline constexpr uint32_t kAntialiasingDefaults = 1;
 bool antialiasing_migration_due(const std::string& text);
 // Relato 227097 (Radeon 780M; plano do N9.12, item 3): numa GPU integrada os padroes da Remastered (1440p, SSAO alto) passam
-// do tempo de um quadro 3D e o jogo inteiro fica lento. light_graphics reduz a resolucao a 720p, desliga SSAO e usa sombras
-// originais, com Vulkan (o software gasta varias vezes mais processador); o resto da escolha fica. Com a GPU integrada, a Remastered troca
+// do tempo de um quadro 3D e o jogo inteiro fica lento. light_graphics limita a resolucao a 720p, desliga SSAO e usa
+// Vulkan. As sombras e as demais preferencias ficam como estavam. Com a GPU integrada, a Remastered troca
 // os padroes por eles uma vez, so quando ainda sao os padroes (integrated_defaults_due): a escolha do jogador nunca muda.
 inline constexpr uint32_t kIntegratedDefaults = 1;
 GraphicsSettings light_graphics(const GraphicsSettings& s);

@@ -433,10 +433,18 @@ BS_TEST(graphics_integrated_light_defaults) {
     const st::GraphicsSettings best = st::remastered_best(base);
     BS_CHECK(st::integrated_defaults_due(best));
     st::GraphicsSettings light = st::light_graphics(best);
-    BS_CHECK(st::internal_height(light) == 720 && !light.ssao && light.shadows == st::Shadows::Original && light.vulkan);
+    BS_CHECK(st::internal_height(light) == 720 && !light.ssao && light.vulkan);
+    for (auto shadows : {st::Shadows::Original, st::Shadows::Enhanced}) {
+        auto chosen = best;
+        chosen.shadows = shadows;
+        const auto applied = st::light_graphics(chosen);
+        BS_CHECK(applied.shadows == shadows);
+        const auto saved = st::from_toml(st::to_toml(applied));
+        BS_CHECK(saved.shadows == shadows && st::light_graphics(saved) == saved);
+    }
     // so o que pesa sai
     st::GraphicsSettings back = light;
-    back.resolution = best.resolution, back.ssao = true, back.shadows = best.shadows;
+    back.resolution = best.resolution, back.ssao = true;
     BS_CHECK(back == best && st::light_graphics(light) == light);
     // nunca aumenta a resolucao escolhida
     st::GraphicsSettings low = best;
